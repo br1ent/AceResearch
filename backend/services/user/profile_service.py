@@ -8,6 +8,7 @@ from config.settings import get_settings
 
 settings = get_settings()
 AVATAR_DIR = "media/avatars"
+DEFAULT_AVATAR = "/media/avatars/default.png"
 
 
 def _photo_url(photo: str) -> str:
@@ -34,8 +35,18 @@ class ProfileService:
         self.db = db
 
     def upload_avatar(self, user: User, file_data: bytes, filename: str) -> dict:
-        old_photo = user.photo
-        if old_photo and old_photo.startswith("/media/avatars/"):
+        # current_user 可能来自 Redis 缓存（SimpleNamespace），必须回到 DB 取 ORM 对象
+        db_user = self._get_db_user(user)
+        if not db_user:
+            return {"success": False, "message": "用户不存在"}
+
+        old_photo = db_user.photo
+        # 默认头像是全站共用文件，不能被单个用户的上传操作删除
+        if (
+            old_photo
+            and old_photo.startswith("/media/avatars/")
+            and old_photo != DEFAULT_AVATAR
+        ):
             old_path = os.path.join(AVATAR_DIR, os.path.basename(old_photo))
             if os.path.exists(old_path):
                 os.remove(old_path)
@@ -46,17 +57,21 @@ class ProfileService:
         with open(os.path.join(AVATAR_DIR, new_name), "wb") as f:
             f.write(file_data)
 
-        user.photo = f"/media/avatars/{new_name}"
+        db_user.photo = f"/media/avatars/{new_name}"
         self.db.commit()
         from utils.auth import invalidate_user_cache
-        invalidate_user_cache(user.id)
+        invalidate_user_cache(db_user.id)
 
         return {
             "success": True,
-            "data": {"photo": _photo_url(user.photo)},
+            "data": {"photo": _photo_url(db_user.photo)},
         }
 
     def update_profile(self, user: User, username: str, email: str) -> dict:
+        db_user = self._get_db_user(user)
+        if not db_user:
+            return {"success": False, "message": "用户不存在"}
+
         if not username or not username.strip():
             return {"success": False, "message": "用户名不能为空"}
         if len(username) > 20:
@@ -67,31 +82,31 @@ class ProfileService:
             return {"success": False, "message": "邮箱不能超过50个字符"}
 
         existing = self.db.query(User).filter(
-            User.username == username, User.id != user.id
+            User.username == username, User.id != db_user.id
         ).first()
         if existing:
             return {"success": False, "message": "该用户名已被占用!"}
 
         existing = self.db.query(User).filter(
-            User.email == email, User.id != user.id
+            User.email == email, User.id != db_user.id
         ).first()
         if existing:
             return {"success": False, "message": "该邮箱已被注册!"}
 
-        user.username = username
-        user.email = email
+        db_user.username = username
+        db_user.email = email
         self.db.commit()
         from utils.auth import invalidate_user_cache
-        invalidate_user_cache(user.id)
-        self.db.refresh(user)
+        invalidate_user_cache(db_user.id)
+        self.db.refresh(db_user)
 
         return {
             "success": True,
             "data": {
-                "id": str(user.id),
-                "username": user.username,
-                "email": user.email,
-                "photo": _photo_url(user.photo),
+                "id": str(db_user.id),
+                "username": db_user.username,
+                "email": db_user.email,
+                "photo": _photo_url(db_user.photo),
             },
         }
 
