@@ -4,6 +4,7 @@ import { Upload, FileText, Trash2, Loader2, AlertTriangle } from '@lucide/vue'
 import { useKnowledgeStore } from '@/stores/knowledge.js'
 
 const store = useKnowledgeStore()
+const MAX_DOCUMENTS = 20
 const dragOver = ref(false)
 const error = ref('')
 
@@ -31,12 +32,12 @@ async function onFileChange(e) {
 async function handleFile(file) {
   error.value = ''
   const ext = file.name.split('.').pop()?.toLowerCase()
-  if (ext !== 'md') {
-    error.value = '仅支持 Markdown (.md) 格式'
+  if (ext !== 'pdf') {
+    error.value = '仅支持 PDF (.pdf) 格式'
     return
   }
-  if (store.documents.length >= 3) {
-    error.value = '已达到上传上限（3 份）'
+  if (store.documents.length >= MAX_DOCUMENTS) {
+    error.value = `已达到上传上限（${MAX_DOCUMENTS} 份）`
     return
   }
   try {
@@ -53,40 +54,40 @@ function fileIcon(_type) {
 
 <template>
   <div class="max-w-2xl mx-auto py-8 px-4">
-    <h1 class="text-2xl font-bold mb-6">我的文档</h1>
+    <h1 class="text-2xl font-bold mb-6">我的文献库</h1>
 
     <!-- 上传区域 -->
     <div
       class="border-2 border-dashed rounded-2xl p-12 text-center mb-6 transition-colors cursor-pointer"
       :class="{
-        'border-base-300 bg-base-200/50 hover:border-info/50': !dragOver && store.documents.length < 3,
+        'border-base-300 bg-base-200/50 hover:border-info/50': !dragOver && store.documents.length < MAX_DOCUMENTS,
         'border-info bg-info/5': dragOver,
-        'border-base-200 bg-base-100 opacity-50 cursor-not-allowed': store.documents.length >= 3,
+        'border-base-200 bg-base-100 opacity-50 cursor-not-allowed': store.documents.length >= MAX_DOCUMENTS,
       }"
       @dragover="onDragOver"
       @dragleave="onDragLeave"
       @drop="onDrop"
-      @click="store.documents.length < 3 && $refs.fileInput?.click()"
+      @click="store.documents.length < MAX_DOCUMENTS && $refs.fileInput?.click()"
     >
       <input
         type="file"
-        accept=".md"
+        accept=".pdf"
         class="hidden"
         ref="fileInput"
         @change="onFileChange"
-        :disabled="store.documents.length >= 3"
+        :disabled="store.documents.length >= MAX_DOCUMENTS"
       />
       <div v-if="store.uploading" class="flex flex-col items-center gap-2">
         <Loader2 class="w-8 h-8 animate-spin text-info" />
-        <span class="text-base-content/70">正在处理文档...</span>
+        <span class="text-base-content/70">正在处理文献...</span>
       </div>
       <div v-else class="flex flex-col items-center gap-3">
         <Upload class="w-10 h-10 text-base-content/30" />
         <div>
           <p class="text-base-content/70">
-            {{ store.documents.length >= 3 ? '已达到上传上限（3 份）' : '拖拽或点击上传文档' }}
+            {{ store.documents.length >= MAX_DOCUMENTS ? `已达到上传上限（${MAX_DOCUMENTS} 份）` : '拖拽或点击上传文献' }}
           </p>
-          <p class="text-xs text-base-content/40 mt-1">支持 Markdown (.md) 格式</p>
+          <p class="text-xs text-base-content/40 mt-1">支持 PDF (.pdf) 格式</p>
         </div>
       </div>
     </div>
@@ -96,7 +97,7 @@ function fileIcon(_type) {
       <AlertTriangle class="w-4 h-4" /> {{ error }}
     </div>
 
-    <!-- 文档列表 -->
+    <!-- 文献列表 -->
     <div v-if="store.documents.length > 0" class="space-y-2">
       <div
         v-for="doc in store.documents"
@@ -119,7 +120,7 @@ function fileIcon(_type) {
     </div>
 
     <div v-else-if="!store.loading" class="text-center py-8 text-base-content/40 text-sm">
-      还没有上传文档
+      还没有上传文献
     </div>
   </div>
 </template>

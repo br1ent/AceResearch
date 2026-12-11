@@ -7,16 +7,16 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688.svg)](https://fastapi.tiangolo.com/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-AceResearch 是一个基于大语言模型的智能研究平台，通过多个 AI Agent 协作自动完成从规划、搜索到撰写报告的全流程深度研究。同时支持智能对话、联网搜索、个人知识库 RAG 问答等多种交互模式。
+AceResearch 是一个基于大语言模型的智能研究平台，通过多个 AI Agent 协作自动完成从规划、搜索到撰写报告的全流程深度研究。同时支持智能对话、联网搜索、个人文献库 RAG 问答等多种交互模式。
 
 ## 核心特性
 
 - **多 Agent 协作** — Planner、Researcher、Analyst、Writer、Reviewer 五个 Agent 自动完成深度研究
 - **研究流水线** — 主题规划 → 并行搜索 → 综合分析 → 报告撰写 → 质量审查（最多 2 次重写），全流程自动化
 - **并发与可靠性** — Researcher 基于 asyncio.gather 并行检索，Semaphore 限流 + 单路超时降级 + 来源不足显式失败
-- **RAG 知识库** — 上传 Markdown 文档，语义分块 + 向量检索 + 重排序，精准文档问答
+- **RAG 文献库** — 上传 PDF 文献，切片 + 向量检索 + 重排序，精准文献问答
 - **流式对话** — SSE 实时推送，用户即时看到 AI 回复内容
-- **独立记忆** — 闲聊和知识库对话各自拥有独立记忆，知识库模式每轮独立检索无历史污染
+- **独立记忆** — 闲聊和文献库对话各自拥有独立记忆，文献库模式每轮独立检索无历史污染
 - **报告广场** — 一键发布报告到广场，全站用户可浏览、点赞，支持按标题/作者搜索和点赞量/日期排序
 - **用户级 API Key** — 用户在个人资料页配置自己的 DeepSeek / 阿里云百炼 Key，未配置则对应功能不可用
 - **Token 安全** — Redis 白名单机制，logout 后 Token 立即失效
@@ -138,7 +138,7 @@ cd frontend && npm run build
 |------|------|
 | **闲聊模式** | DeepSeek + Tool Calling（联网搜索、天气、时间） |
 | **研究模式** | 五 Agent 协作，主题规划 → 搜索 → 分析 → 撰写 → 审查 |
-| **知识库 RAG** | Markdown 文档上传，语义分块 + 向量召回(10) + 重排序(3) |
+| **文献库 RAG** | PDF 文献上传，切片 + 向量召回(10) + 重排序(3) |
 | **报告广场** | 发布报告到广场，点赞/搜索/排序（登录可用） |
 | **首页统计** | 今日发布报告数、今日研究次数（公开） |
 | **用户 API Key** | 个人资料页配置 DeepSeek / 百炼 Key，按用户缓存客户端 |
@@ -150,22 +150,22 @@ cd frontend && npm run build
 ## 系统架构
 
 ```
-┌───────────────────────────────────────────────────────┐
-│                   前端 (Vue 3 + Vite)                    │
-│       Tailwind CSS 4 + DaisyUI 5 + Pinia               │
-├───────────────────────────────────────────────────────┤
-│              SSE / WebSocket / REST                    │
-├───────────────────────────────────────────────────────┤
-│                  后端 (FastAPI)                          │
-├────────────┬────────────────┬──────────────────────────┤
-│  闲聊模式   │    研究模式      │     知识库 RAG           │
-│ ChatGraph  │ Planning + Exec │  ChatGraph (KB Tools)   │
-│ + ReAct    │   Workflow      │  + 语义分块 + 重排序      │
-├────────────┴────────────────┴──────────────────────────┤
-│               LangGraph (Agent 编排)                    │
-├──────────────────────┬────────────────────────────────┤
-│   MySQL (ORM)        │  ChromaDB (向量)  │  Redis (缓存) │
-└──────────────────────┴───────────────────┴──────────────┘
+┌─────────────────────────────────────────────────────────┐
+│                   前端 (Vue 3 + Vite)                │
+│       Tailwind CSS 4 + DaisyUI 5 + Pinia            │
+├─────────────────────────────────────────────────────────┤
+│              SSE / WebSocket / REST                 │
+├─────────────────────────────────────────────────────────┤
+│                  后端 (FastAPI)                      │
+├────────────┬───────────────────┬────────────────────────┤
+│  闲聊模式   │    研究模式       │     文献库 RAG         │
+│ ChatGraph  │ Planning + Exec │  ChatGraph (KB Tools)│
+│ + ReAct    │   Workflow      │  + 切片 + 重排序    │
+├────────────┴────────────────────┴───────────────────────┤
+│               LangGraph (Agent 编排)                 │
+├──────────────────────┬──────────────────────────────────┤
+│   MySQL (ORM)      │ ChromaDB (向量) │ Redis (缓存)   │
+└──────────────────────┴─────────────────┴────────────────┘
 ```
 
 ## 技术栈
@@ -185,17 +185,17 @@ cd frontend && npm run build
 | **认证** | JWT + BCrypt + Redis 黑名单 |
 | **日志** | loguru（结构化 JSON + 关联 ID + 每日滚动） |
 
-## 知识库 RAG
+## 文献库 RAG
 
-### 文档管理
+### 文献管理
 
-- 仅支持 **Markdown (.md)** 文件上传
-- 每用户最多 3 份文档，每份不超过 5MB
-- 上传后异步解析 → 语义分块 → 向量化 → 存入 ChromaDB
+- 仅支持 **PDF (.pdf)** 文件上传
+- 每用户最多 50 份文献，每份不超过 30MB
+- 上传后异步解析 → 切片 → 向量化 → 存入 ChromaDB
 
-### 语义分块
+### 文本切片
 
-按 `##` / `###` Markdown 标题边界拆分文档，保持 `#` 文档标题作为上下文前缀附加到每个 chunk。超长 section 回退到 RecursiveCharacterTextSplitter 兜底，相邻短 section 自动合并避免碎片化。
+用 PyMuPDF 提取 PDF 全文，再按 RecursiveCharacterTextSplitter 切片，相邻短块自动合并避免碎片化。
 
 ### 检索流程
 
@@ -208,11 +208,11 @@ cd frontend && npm run build
   → 返回格式化文本
 ```
 
-文档上传/删除时自动清空该用户的 RAG 缓存。
+文献上传/删除时自动清空该用户的 RAG 缓存。
 
 ### 对话策略
 
-知识库模式每轮**独立检索**，不拼接历史消息到上下文，避免 LLM 依赖上一轮的检索结果而跳过搜索。
+文献库模式每轮**独立检索**，不拼接历史消息到上下文，避免 LLM 依赖上一轮的检索结果而跳过搜索。
 
 ### 评测
 
@@ -234,7 +234,7 @@ cd backend && python -m backend.tests.ace_eval_rewrite
 
 - 用户在「个人资料 → 模型 API 配置」中填写自己的 DeepSeek API Key、阿里云百炼 API Key 和 Workspace ID（页面提供申请入口链接，模型名只读展示）
 - 后端按用户构建 LLM / Embedding 客户端并缓存；Key 变更后缓存自动失效
-- 未配置 Key 的用户无法使用对应功能：DeepSeek Key 缺失不能使用闲聊/研究，百炼 Key 缺失不能使用知识库
+- 未配置 Key 的用户无法使用对应功能：DeepSeek Key 缺失不能使用闲聊/研究，百炼 Key 缺失不能使用文献库
 - Key 仅存于数据库，接口只返回掩码（`sk-****1234`）
 
 ## 研究模式流程
@@ -314,13 +314,13 @@ AceResearch/
 ├── backend/
 │   ├── main.py                   # FastAPI 入口，路由注册
 │   ├── agents/
-│   │   ├── chat/                 # 闲聊/知识库 Agent (ChatGraph + ReAct)
+│   │   ├── chat/                 # 闲聊/文献库 Agent (ChatGraph + ReAct)
 │   │   ├── research/             # 研究 Agent (Planner/Researcher/Analyst/Writer/Reviewer)
 │   │   └── memory/               # 记忆提取 Agent
 │   ├── services/
 │   │   ├── chat/                 # 对话服务 (SSE 流式)
 │   │   ├── research/             # 研究任务调度
-│   │   ├── knowledge_base/       # 文档上传、语义分块、RAG 检索
+│   │   ├── knowledge_base/       # 文献上传、切片、RAG 检索
 │   │   └── user/                 # 用户服务
 │   ├── routers/                  # FastAPI 路由 (REST + WebSocket)
 │   ├── models/                   # SQLAlchemy ORM 模型
@@ -331,7 +331,7 @@ AceResearch/
 │   └── tests/                    # 评测脚本 (检索评估 / 报告重写率)
 ├── frontend/
 │   └── src/
-│       ├── views/                # 页面 (聊天 / 知识库 / 报告 / 用户)
+│       ├── views/                # 页面 (聊天 / 文献库 / 报告 / 用户)
 │       ├── stores/               # Pinia 状态管理
 │       ├── components/           # 通用组件
 │       ├── router/               # 路由配置
@@ -368,7 +368,7 @@ AceResearch/
 | GET    | `/api/chat/conversations/{id}/messages` | 消息历史 |
 | GET    | `/api/chat/conversations/{id}/report` | 获取研究报告 |
 | POST   | `/api/chat/send` | 发起研究（WebSocket 进度） |
-| POST   | `/api/chat/send/stream` | 闲聊/知识库流式输出（SSE） |
+| POST   | `/api/chat/send/stream` | 闲聊/文献库流式输出（SSE） |
 
 ### 研究
 
@@ -377,14 +377,14 @@ AceResearch/
 | POST | `/api/chat/research/confirm` | 确认方案，开始执行 |
 | POST | `/api/chat/research/revise` | 修改方案，重新规划 |
 
-### 知识库
+### 文献库
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET    | `/api/kb/documents` | 文档列表 |
-| GET    | `/api/kb/documents/count` | 文档数量 |
-| POST   | `/api/kb/documents/upload` | 上传文档（仅 .md） |
-| DELETE | `/api/kb/documents/{id}` | 删除文档（清空 RAG 缓存） |
+| GET    | `/api/kb/documents` | 文献列表 |
+| GET    | `/api/kb/documents/count` | 文献数量 |
+| POST   | `/api/kb/documents/upload` | 上传文献（仅 .pdf） |
+| DELETE | `/api/kb/documents/{id}` | 删除文献（清空 RAG 缓存） |
 
 ### 报告
 
@@ -436,8 +436,8 @@ AceResearch/
 | `CHUNK_SIZE` | 分块大小（字符） | `800` | 否 |
 | `CHUNK_OVERLAP` | 分块重叠（字符） | `100` | 否 |
 | `RECALL_K` | 向量召回条数 | `10` | 否 |
-| `MAX_DOCUMENTS_PER_USER` | 每用户文档上限 | `3` | 否 |
-| `MAX_FILE_SIZE_MB` | 上传文件上限（MB） | `5` | 否 |
+| `MAX_DOCUMENTS_PER_USER` | 每用户文献上限 | `50` | 否 |
+| `MAX_FILE_SIZE_MB` | 上传文件上限（MB） | `30` | 否 |
 | `QWEATHER_API_HOST` | 和风天气 Host | - | 否 |
 | `QWEATHER_API_KEY` | 和风天气 Key | - | 否 |
 
@@ -453,14 +453,14 @@ AceResearch/
 | `reports` | 报告 | id, conversation_id, title, content, status, reviewer_rewrite_count |
 | `report_shares` | 广场发布 | id, report_id, publisher_id, title, like_count |
 | `report_likes` | 广场点赞 | id, share_id, user_id（联合唯一） |
-| `knowledge_documents` | 文档 | id, user_id, title, file_type, chunk_count, status |
+| `knowledge_documents` | 文献 | id, user_id, title, file_type, chunk_count, status |
 | `agent_prompts` | 提示词 | id, mode, stage, content |
 
 > users 表的 API Key 相关字段由后端启动时幂等迁移自动添加，无需手动执行 SQL。
 
 ### ChromaDB
 
-每个用户独立 collection（`user_{id}_kb`），存储文档语义分块的 1024 维向量，支持 top-k 检索 + 重排序。
+每个用户独立 collection（`user_{id}_kb`），存储文献切片的 1024 维向量，支持 top-k 检索 + 重排序。
 
 ## 许可证
 

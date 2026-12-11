@@ -71,11 +71,11 @@ async function handleLogout() {
         </router-link>
       </li>
 
-      <!-- 我的文档 -->
+      <!-- 文献库 -->
       <li>
         <router-link :to="{ name: 'documents-index' }" class="flex items-center gap-3 px-4 py-2" @click="closeMenu">
           <BookOpen class="w-4 h-4 shrink-0" />
-          <span>我的文档</span>
+          <span>文献库</span>
         </router-link>
       </li>
 

@@ -32,7 +32,7 @@ onMounted(async () => {
         基于多 Agent 协作的深度研究平台
       </p>
       <p class="text-sm text-base-content/40 max-w-md mx-auto mt-3 leading-relaxed">
-        闲聊问答 · 自动生成研究报告 · 个人文档检索，通过顶部导航栏进入对应功能
+        闲聊问答 · 自动生成研究报告 · 文献库检索，通过顶部导航栏进入对应功能
       </p>
     </section>
 

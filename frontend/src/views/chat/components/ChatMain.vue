@@ -73,10 +73,10 @@ function formatTime(isoStr) {
         <p class="text-base-content/50 text-center max-w-md">请输入一个研究主题，我将为你规划研究任务、搜索资料并生成报告</p>
       </template>
       <template v-else-if="chatStore.mode === 'knowledge'">
-        <h2 class="text-2xl font-bold mb-2">📁 个人文档检索</h2>
-        <p class="text-base-content/50 text-center max-w-md">基于你上传的文档内容进行智能问答</p>
+        <h2 class="text-2xl font-bold mb-2">📁 文献库检索</h2>
+        <p class="text-base-content/50 text-center max-w-md">基于你上传的文献内容进行问答</p>
         <router-link :to="{ name: 'documents-index' }" class="btn btn-outline btn-sm btn-ghost mt-4 gap-2">
-          <BookOpen class="w-4 h-4" /> 管理文档
+          <BookOpen class="w-4 h-4" /> 管理文献
         </router-link>
       </template>
       <template v-else>

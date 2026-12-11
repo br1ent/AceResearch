@@ -3,7 +3,6 @@ import HomeView from "@/views/home/HomeView.vue";
 import LoginView from "@/views/user/LoginView.vue";
 import RegisterView from "@/views/user/RegisterView.vue";
 import ResearchView from "@/views/chat/ResearchView.vue";
-import ProjectsView from "@/views/project/ProjectsView.vue";
 import ReportView from "@/views/report/ReportView.vue";
 import PlazaView from "@/views/plaza/PlazaView.vue";
 import ResetPwdView from "@/views/user/ResetPwdView.vue";
@@ -45,12 +44,6 @@ const router = createRouter({
       path: '/user/space',
       name: 'user-space-index',
       component: ProfileView,
-      meta: { requiresAuth: true },
-    },
-    {
-      path: '/project',
-      name: 'project-index',
-      component: ProjectsView,
       meta: { requiresAuth: true },
     },
     {

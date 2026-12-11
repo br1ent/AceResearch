@@ -34,8 +34,9 @@ pip-wheel-metadata/
 # ============================================
 # Media / Runtime Data
 # ============================================
-media/
-backend/media/avatars/
+# 用户上传的头像忽略，但默认头像需要随代码发布
+backend/media/avatars/*
+!backend/media/avatars/default.png
 
 # ============================================
 # ChromaDB (向量数据库持久化)
@@ -139,5 +140,3 @@ dist-ssr/
 .cache/
 
 doc/补齐路线图_AceResearch.md
-*/frontend/package-lock.json
-

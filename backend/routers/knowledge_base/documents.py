@@ -44,8 +44,8 @@ async def upload_doc(
 
     # 校验文件类型
     ext = file.filename.rsplit(".", 1)[-1].lower() if file.filename and "." in file.filename else ""
-    if ext != "md":
-        raise HTTPException(status_code=400, detail="仅支持 Markdown (.md) 格式")
+    if ext != "pdf":
+        raise HTTPException(status_code=400, detail="仅支持 PDF (.pdf) 格式")
 
     # 校验文件大小
     content = await file.read()
