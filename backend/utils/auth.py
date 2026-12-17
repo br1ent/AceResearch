@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import random
 import uuid
 
 from fastapi import Depends, HTTPException, status
@@ -22,14 +23,15 @@ BCRYPT_LIMIT = 72
 
 
 def _cache_user(user) -> None:
-    """将用户关键字段写入 Redis，TTL 5 分钟"""
+    """将用户关键字段写入 Redis，TTL 5 分钟 + 随机抖动避免缓存雪崩"""
     import json
     photo = user.photo or ""
     if photo.startswith("/"):
         photo = f"{settings.BASE_URL}{photo}"
+    ttl = 300 + random.randint(0, 60)  # 5~6 分钟随机，避免同一时刻集体过期
     _redis.setex(
         f"user:{user.id}",
-        300,
+        ttl,
         json.dumps({"id": user.id, "email": user.email, "username": user.username, "photo": photo}),
     )
 
