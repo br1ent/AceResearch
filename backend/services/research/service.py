@@ -245,6 +245,18 @@ class ResearchService:
                     history = state.get("review_history", [])
                     if history:
                         report.review_log = json.dumps(history, ensure_ascii=False)
+                    sources = [
+                        {
+                            "index": i,
+                            "title": r.get("title") or r.get("url", ""),
+                            "url": r.get("url", ""),
+                            "summary": (r.get("content") or "")[:200],
+                        }
+                        for i, r in enumerate(state.get("search_results", []), 1)
+                        if r.get("url")
+                    ]
+                    if sources:
+                        report.sources = json.dumps(sources, ensure_ascii=False)
                     db.commit()
 
                 # LLM 自动生成总结

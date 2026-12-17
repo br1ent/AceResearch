@@ -106,6 +106,7 @@ create table reports
     update_at              datetime      not null comment '更新时间',
     reviewer_rewrite_count int default 0 null,
     review_log             text          null comment '审查日志 JSON',
+    sources                text          null comment '参考资料 JSON：[{index,title,url,summary}]',
     constraint reports_ibfk_1
         foreign key (conversation_id) references conversations (id)
             on delete cascade

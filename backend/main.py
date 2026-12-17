@@ -65,6 +65,7 @@ def startup():
     import models  # noqa: F401
     Base.metadata.create_all(bind=engine)
     _migrate_user_apikey_columns()
+    _migrate_report_sources_column()
 
 
 def _migrate_user_apikey_columns():
@@ -86,4 +87,24 @@ def _migrate_user_apikey_columns():
         for name, ddl in new_columns.items():
             if name not in existing:
                 conn.execute(text(f"ALTER TABLE users ADD COLUMN {name} {ddl}"))
+        conn.commit()
+
+
+def _migrate_report_sources_column():
+    """幂等迁移：reports 表补充参考资料 sources 字段"""
+    from sqlalchemy import text
+    new_columns = {
+        "sources": "TEXT NULL COMMENT '参考资料 JSON：[{index,title,url,summary}]'",
+    }
+    with engine.connect() as conn:
+        existing = {
+            row[0]
+            for row in conn.execute(text(
+                "SELECT COLUMN_NAME FROM information_schema.COLUMNS "
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'reports'"
+            ))
+        }
+        for name, ddl in new_columns.items():
+            if name not in existing:
+                conn.execute(text(f"ALTER TABLE reports ADD COLUMN {name} {ddl}"))
         conn.commit()

@@ -16,7 +16,7 @@ async def writer_node(state: ResearchState) -> dict:
 
     materials = []
     for i, r in enumerate(state["search_results"], 1):
-        materials.append(f"[来源 {i}] 标题：{r['title']}\nURL：{r['url']}\n摘要：{r['content'][:300]}\n")
+        materials.append(f"[来源 {i}] 标题：{r['title']}\nURL：{r['url']}\n摘要：{r['content'][:500]}\n")
     search_materials = "\n---\n".join(materials[:50])
 
     # 如果有审查反馈，加入改写提示

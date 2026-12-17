@@ -97,6 +97,13 @@ def get_report_detail(
         except _json.JSONDecodeError:
             review_log = None
 
+    sources = None
+    if report.sources:
+        try:
+            sources = _json.loads(report.sources)
+        except _json.JSONDecodeError:
+            sources = None
+
     return {
         "success": True,
         "data": {
@@ -106,6 +113,7 @@ def get_report_detail(
             "status": report.status,
             "reviewer_rewrite_count": report.reviewer_rewrite_count,
             "review_log": review_log,
+            "sources": sources,
             "created_at": report.create_at.isoformat() if report.create_at else None,
             },
         }
