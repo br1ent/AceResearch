@@ -134,12 +134,21 @@ def get_plaza_report_detail(
         is not None
     )
 
+    sources = None
+    if report.sources:
+        import json
+        try:
+            sources = json.loads(report.sources)
+        except json.JSONDecodeError:
+            sources = None
+
     return {
         "success": True,
         "data": {
             "id": share.id,
             "title": share.title,
             "content": report.content,
+            "sources": sources,
             "author": username,
             "author_photo": _photo_url(photo),
             "like_count": share.like_count,
