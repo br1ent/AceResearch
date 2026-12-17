@@ -20,7 +20,6 @@ AceResearch 是一个基于大语言模型的智能研究平台，通过多个 A
 - **报告广场** — 一键发布报告到广场，全站用户可浏览、点赞，支持按标题/作者搜索和点赞量/日期排序
 - **用户级 API Key** — 用户在个人资料页配置自己的 DeepSeek / 阿里云百炼 Key，未配置则对应功能不可用
 - **Token 安全** — Redis 白名单机制，logout 后 Token 立即失效
-- **查询缓存** — RAG 相同查询 10 分钟内直接返回缓存结果，减少 API 调用
 - **结构化日志** — loguru 结构化日志 + 关联 ID 追踪单份报告跨节点链路，按节点/状态/日期分文件、保留 7 天
 
 ## 快速开始
@@ -144,7 +143,7 @@ cd frontend && npm run build
 | **用户 API Key** | 个人资料页配置 DeepSeek / 百炼 Key，按用户缓存客户端 |
 | **实时进度** | WebSocket 推送研究进度，可视化每个 Agent 工作状态 |
 | **Token 管理** | Redis 白名单，logout 后 Token 立即失效 |
-| **查询缓存** | User 缓存 + RAG 查询缓存，减少 DB 和 API 调用 |
+| **用户缓存** | Redis 缓存用户信息，减少 DB 查询 |
 | **结构化日志** | loguru 关联 ID + 节点耗时/token 埋点，按节点/状态/日期分文件 |
 
 ## 系统架构
@@ -179,7 +178,7 @@ cd frontend && npm run build
 | **嵌入模型** | 阿里云百炼 text-embedding-v4 (1024 维) |
 | **重排序** | 阿里云百炼 qwen3-rerank (DashScope 标准 API) |
 | **数据库** | MySQL + SQLAlchemy 2.0 |
-| **缓存** | Redis (Token 白名单 / User 缓存 / RAG 缓存) |
+| **缓存** | Redis (Token 白名单 / User 缓存) |
 | **搜索引擎** | Tavily Search API |
 | **前端** | Vue 3 + Vite + Pinia + Tailwind CSS 4 + DaisyUI 5 |
 | **认证** | JWT + BCrypt + Redis 黑名单 |
@@ -201,14 +200,10 @@ cd frontend && npm run build
 
 ```
 用户提问
-  → 查询缓存 (Redis, TTL 10min) → 命中直接返回
   → Embedding 向量召回 10 条候选
   → qwen3-rerank 重排序 → 返回 Top-3
-  → 写入缓存
   → 返回格式化文本
 ```
-
-文献上传/删除时自动清空该用户的 RAG 缓存。
 
 ### 对话策略
 
@@ -259,9 +254,6 @@ cd backend && python -m backend.tests.ace_eval_rewrite
 # 研究流水线（端到端 / 每节点时延 / token / 打回率），建议 --runs 20 取正式基线
 cd backend && python -m backend.benchmarks.run_baseline --runs 20
 
-# RAG 缓存（命中率 / 命中与未命中时延）
-cd backend && python -m backend.benchmarks.run_rag_cache
-
 # 检索并发（串行 vs 并行加速比）
 cd backend && python -m backend.benchmarks.run_concurrency
 ```
@@ -275,10 +267,9 @@ cd backend && python -m backend.benchmarks.run_concurrency
 | 每节点时延 P50 | Planner 6.6s · Researcher 7.6s · Analyst 33.7s · Writer 55.3s · Reviewer 7.6s · Summarizer 4.4s | 瓶颈在 Writer/Analyst（LLM 生成），不在搜索 |
 | Reviewer 打回率 | 0%（0/3） | 触发重写次数 / 报告数 |
 | Prompt 缓存命中 token | 0 | `input_token_details.cache_read`，基线阶段尚未命中 |
-| RAG 缓存 | 重复查询命中率 100% · 命中 0.5ms vs 未命中 1.79s（加速 ~3581×） | 二次查询 Redis 直返，省 embedding + rerank |
 | 检索并发 | 串行 14.4s → 并行 3.9s（3.73×） | asyncio.gather + Semaphore(5) 并行检索 |
 
-数据落地：`backend/benchmarks/baseline.json`（研究）、`backend/benchmarks/baseline_rag_cache.json`（缓存）。
+数据落地：`backend/benchmarks/baseline.json`（研究）。
 
 ## 日志系统
 
@@ -305,7 +296,6 @@ cd backend && python -m backend.benchmarks.run_concurrency
 |------|-----|-----|------|
 | Token 白名单 | `token:{jti}` | 与 JWT 一致 | logout 时删除，实现主动吊销 |
 | User 缓存 | `user:{id}` | 5 分钟 | 避免每次请求 `SELECT` users |
-| RAG 查询 | `rag:{uid}:{md5}` | 10 分钟 | 相同问题直接返回，省 embedding + rerank |
 
 ## 项目结构
 
@@ -327,7 +317,7 @@ AceResearch/
 │   ├── schemas/                  # Pydantic Schema
 │   ├── config/                   # 配置 (settings / agents / prompts / knowledge_base)
 │   ├── utils/                    # 工具 (auth / user_llm / logger / telemetry / ws_manager / redis)
-│   ├── benchmarks/               # 基准评测脚本 (baseline / rag_cache / concurrency)
+│   ├── benchmarks/               # 基准评测脚本 (baseline / concurrency)
 │   └── tests/                    # 评测脚本 (检索评估 / 报告重写率)
 ├── frontend/
 │   └── src/
@@ -384,7 +374,7 @@ AceResearch/
 | GET    | `/api/kb/documents` | 文献列表 |
 | GET    | `/api/kb/documents/count` | 文献数量 |
 | POST   | `/api/kb/documents/upload` | 上传文献（仅 .pdf） |
-| DELETE | `/api/kb/documents/{id}` | 删除文献（清空 RAG 缓存） |
+| DELETE | `/api/kb/documents/{id}` | 删除文献 |
 
 ### 报告
 
