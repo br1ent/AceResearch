@@ -16,6 +16,10 @@ class AgentSettings(BaseSettings):
     # Tavily 搜索
     TAVILY_API_KEY: str = ""
 
+    # OpenAlex 学术检索
+    OPENALEX_BASE_URL: str = "https://api.openalex.org"
+    OPENALEX_API_KEY: str = ""
+
     # 和风天气 (Console V4)
     QWEATHER_API_HOST: str = ""
     QWEATHER_API_KEY: str = ""

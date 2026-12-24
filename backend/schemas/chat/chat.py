@@ -1,6 +1,7 @@
 """Chat 相关 Pydantic Schema"""
 from datetime import datetime
-from pydantic import BaseModel, Field
+from typing import Annotated
+from pydantic import BaseModel, Field, StringConstraints
 
 
 class ConversationCreate(BaseModel):
@@ -42,3 +43,9 @@ class SendMessageRequest(BaseModel):
     conversation_id: int | None = Field(default=None, description="已有对话ID，为空则新建")
     message: str = Field(..., min_length=1, max_length=2000)
     mode: str = Field(default="chat", pattern=r"^(chat|research|knowledge)$")
+
+
+class AcademicSearchRequest(BaseModel):
+    """研究对话中的学术检索请求"""
+    conversation_id: int | None = Field(default=None, gt=0)
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]

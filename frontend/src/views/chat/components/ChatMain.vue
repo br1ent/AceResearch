@@ -14,6 +14,15 @@ const route = useRoute()
 
 const inputText = ref('')
 const inputRef = ref(null)
+const researchAction = ref('report')
+const isAcademicSearch = computed(() => chatStore.mode === 'research' && researchAction.value === 'papers')
+const isInputBusy = computed(() => chatStore.isResearching || chatStore.isSearchingPapers)
+const inputPlaceholder = computed(() => {
+  if (chatStore.isSearchingPapers) return '正在检索论文…'
+  if (isAcademicSearch.value) return '输入论文主题或关键词…'
+  if (chatStore.mode === 'research') return chatStore.isResearching ? '研究进行中...' : '输入研究主题...'
+  return chatStore.isChatting ? '输入新消息打断当前回复...' : '输入消息...'
+})
 
 function focusInput() {
   nextTick(() => inputRef.value?.focus())
@@ -42,7 +51,10 @@ const visibleMessages = computed(() => {
   if (chatStore.mode === 'chat') {
     msgs = msgs.filter(m => m.msg_type === 'text' || m.msg_type === 'report')
   }
-  return [...msgs].sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+  return [...msgs]
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+    .map(msg => msg.msg_type === 'academic_results' ? { ...msg, papers: JSON.parse(msg.content) } : msg)
+    .concat(chatStore.pendingPaperMessages)
 })
 
 watch(visibleMessages, () => scrollToBottom(), { deep: true })
@@ -53,9 +65,18 @@ onUnmounted(() => {
 
 async function sendMessage() {
   const text = inputText.value.trim()
-  if (!text || chatStore.isResearching) return
+  if (!text || isInputBusy.value || (isAcademicSearch.value && text.length > 300)) return
   inputText.value = ''
-  await chatStore.sendMessage(text)
+  if (isAcademicSearch.value) {
+    await chatStore.searchPapers(text)
+  } else {
+    await chatStore.sendMessage(text)
+  }
+}
+
+function selectResearchAction(action) {
+  researchAction.value = action
+  focusInput()
 }
 
 function formatTime(isoStr) {
@@ -70,7 +91,8 @@ function formatTime(isoStr) {
     <div v-if="visibleMessages.length === 0" class="flex-1 flex flex-col items-center justify-center px-6">
       <template v-if="chatStore.mode === 'research'">
         <h2 class="text-2xl font-bold mb-2">{{ userStore.username }}，今天想研究些什么领域？</h2>
-        <p class="text-base-content/50 text-center max-w-md">请输入一个研究主题，我将为你规划研究任务、搜索资料并生成报告</p>
+        <p v-if="isAcademicSearch" class="text-base-content/50 text-center max-w-md">输入主题或关键词，我会查找最多 5 篇相关论文</p>
+        <p v-else class="text-base-content/50 text-center max-w-md">请输入一个研究主题，我将为你规划研究任务、搜索资料并生成报告</p>
       </template>
       <template v-else-if="chatStore.mode === 'knowledge'">
         <h2 class="text-2xl font-bold mb-2">📁 文献库检索</h2>
@@ -96,13 +118,38 @@ function formatTime(isoStr) {
       <div v-for="(msg, i) in visibleMessages" :key="i" class="flex gap-3 items-start"
         :class="msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'">
         <AvatarBox :role="msg.role" />
-        <div class="max-w-[70%] rounded-2xl px-4 py-2.5" :class="{
+        <div class="min-w-0 rounded-2xl px-4 py-2.5" :class="{
+          'max-w-[92%] sm:max-w-[80%]': msg.msg_type === 'academic_results',
+          'max-w-[70%]': msg.msg_type !== 'academic_results',
           'bg-success/20 rounded-tr-md': msg.role === 'user',
           'bg-base-200 rounded-tl-md': msg.role !== 'user',
-          'border border-info/30 bg-info/5': msg.msg_type === 'agent_status',
+          'border border-info/30 bg-info/5': msg.msg_type === 'agent_status' || msg.msg_type === 'academic_search_pending',
           'border border-warning/30 bg-warning/5': msg.msg_type === 'error',
         }">
-          <p class="text-sm whitespace-pre-wrap" v-if="msg.msg_type === 'report'">
+          <p v-if="msg.msg_type === 'academic_search_pending'" class="flex items-center gap-2 text-sm" role="status">
+            <Loader2 class="w-4 h-4 shrink-0 animate-spin text-info" aria-hidden="true" />
+            <span>{{ msg.content }}</span>
+          </p>
+          <template v-else-if="msg.msg_type === 'academic_results'">
+            <p v-if="!msg.papers.length" class="text-sm">OpenAlex 暂未找到相关论文，可以换一组关键词试试。</p>
+            <template v-else>
+              <p class="text-sm font-semibold">从 OpenAlex 找到 {{ msg.papers.length }} 篇相关论文</p>
+              <ol class="mt-2 space-y-3 list-decimal pl-5 text-sm">
+                <li v-for="(paper, index) in msg.papers" :key="index" class="break-words">
+                  <a v-if="paper.url" :href="paper.url" target="_blank" rel="noopener noreferrer"
+                    class="link link-primary font-medium">{{ paper.title }}</a>
+                  <span v-else class="font-medium">{{ paper.title }}</span>
+                  <p class="mt-1 text-xs text-base-content/65">
+                    {{ paper.authors.slice(0, 4).join('、') || '作者未收录' }}{{ paper.authors.length > 4 ? ' 等' : '' }}
+                    · {{ paper.year || '年份未收录' }}
+                  </p>
+                  <p class="mt-1 text-base-content/80">摘要节选：{{ paper.abstract || '暂无摘要' }}</p>
+                  <p class="mt-1">推荐理由：{{ paper.recommendation || '暂未生成' }}</p>
+                </li>
+              </ol>
+            </template>
+          </template>
+          <p class="text-sm whitespace-pre-wrap" v-else-if="msg.msg_type === 'report'">
             <span class="text-base-content/70">{{ msg.content }}</span>
           </p>
           <template v-else-if="msg.msg_type === 'plan_ready' && msg.plan">
@@ -140,12 +187,26 @@ function formatTime(isoStr) {
 
     <!-- 输入区域 -->
     <div class="border-t border-base-200 p-4">
+      <div v-if="chatStore.mode === 'research'" class="max-w-4xl mx-auto mb-2 flex items-center justify-center gap-2" role="group" aria-label="研究操作">
+        <button type="button" class="btn btn-sm rounded-full"
+          :class="researchAction === 'report' ? 'btn-neutral' : 'btn-ghost'"
+          :aria-pressed="researchAction === 'report'" :disabled="isInputBusy" @click="selectResearchAction('report')">
+          <FileText class="w-4 h-4" /> 研究报告生成
+        </button>
+        <button type="button" class="btn btn-sm rounded-full"
+          :class="isAcademicSearch ? 'btn-neutral' : 'btn-ghost'"
+          :aria-pressed="isAcademicSearch" :disabled="isInputBusy" @click="selectResearchAction('papers')">
+          <BookOpen class="w-4 h-4" /> 学术论文检索
+        </button>
+      </div>
       <div class="max-w-4xl mx-auto flex gap-2">
         <input v-model="inputText" ref="inputRef" type="text" class="input input-bordered w-full rounded-full pl-4"
-          :placeholder="chatStore.mode === 'research' ? (chatStore.isResearching ? '研究进行中...' : '输入研究主题...') : (chatStore.isChatting ? '输入新消息打断当前回复...' : '输入消息...')"
-          :disabled="chatStore.isResearching" @keydown.enter="sendMessage" />
-        <button class="btn btn-neutral btn-circle shrink-0" :disabled="!inputText.trim() || chatStore.isResearching" @click="sendMessage">
-          <Send class="w-4 h-4" />
+          :placeholder="inputPlaceholder" :maxlength="isAcademicSearch ? 300 : undefined"
+          :disabled="isInputBusy" @keydown.enter="sendMessage" />
+        <button class="btn btn-neutral btn-circle shrink-0" aria-label="发送"
+          :disabled="!inputText.trim() || isInputBusy || (isAcademicSearch && inputText.length > 300)" @click="sendMessage">
+          <Loader2 v-if="chatStore.isSearchingPapers" class="w-4 h-4 animate-spin" />
+          <Send v-else class="w-4 h-4" />
         </button>
       </div>
     </div>

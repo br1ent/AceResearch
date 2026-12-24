@@ -88,6 +88,10 @@ DEEPSEEK_API_KEY=your-deepseek-api-key
 # Tavily（联网搜索）
 TAVILY_API_KEY=your-tavily-api-key
 
+# OpenAlex（学术检索，API Key 可选）
+OPENALEX_BASE_URL=https://api.openalex.org
+OPENALEX_API_KEY=
+
 # 嵌入 + 重排序（可选，仅作全局兜底；实际调用使用用户自己配置的百炼 Key / Workspace ID）
 EMBEDDING_API_KEY=sk-ws-xxx
 RERANK_WORKSPACE_ID=llm-xxx
@@ -233,6 +237,8 @@ cd backend && python -m backend.tests.ace_eval_rewrite
 - Key 仅存于数据库，接口只返回掩码（`sk-****1234`）
 
 ## 研究模式流程
+
+输入框上方可切换「生成报告」和「学术检索」。学术检索按 OpenAlex 相关性展示最多 5 篇论文，包含作者、年份、摘要节选、论文链接和 DeepSeek 生成的简短推荐理由。检索结果会保存在当前对话。推荐提示词从 `agent_prompts` 表读取，使用 `mode=research`、`stage=academic_recommendation`。缺少提示词、DeepSeek Key 或推荐生成失败时，仍可查看论文资料。
 
 ```
 用户提交主题

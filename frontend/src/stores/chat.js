@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import http, { getAccessToken } from '@/js/http/api.js'
 
@@ -17,10 +17,17 @@ export const useChatStore = defineStore('chat', () => {
   const planReportId = ref(null)  // 当前待确认的研究方案
   const currentPlan = ref(null)   // {report_title, outline, subtasks, report_id}
   const planPanelOpen = ref(false)
+  const conversationView = ref(0)
+  const paperSearch = ref(null)
+  const isSearchingPapers = computed(() => paperSearch.value !== null)
+  const pendingPaperMessages = computed(() =>
+    paperSearch.value?.view === conversationView.value ? paperSearch.value.messages : [],
+  )
 
   // ---- 模式切换 ----
   function switchMode(newMode, force = false) {
     if (!force && (isResearching.value || isChatting.value)) return
+    conversationView.value++
     mode.value = newMode
     currentConvId.value = null
     messages.value = []
@@ -141,12 +148,58 @@ export const useChatStore = defineStore('chat', () => {
 
   // ---- 发送消息 ----
   async function sendMessage(text) {
-    if (isResearching.value) return null
+    if (isResearching.value || isSearchingPapers.value) return null
     // 如果正在聊天，打断当前回复
     if (isChatting.value) {
       _abortStream()
     }
     return mode.value === 'research' ? _startResearch(text) : _sendChat(text)
+  }
+
+  async function searchPapers(query) {
+    if (mode.value !== 'research' || isResearching.value || isSearchingPapers.value) return
+    const view = conversationView.value
+    const created_at = new Date().toISOString()
+    const question = { role: 'user', content: query, msg_type: 'text', created_at }
+    paperSearch.value = {
+      view,
+      messages: [
+        question,
+        {
+          role: 'assistant',
+          content: '正在帮您检索相关论文，请稍等片刻...',
+          msg_type: 'academic_search_pending',
+          created_at,
+        },
+      ],
+    }
+    try {
+      const res = await http.post('/api/chat/research/papers', {
+        conversation_id: currentConvId.value,
+        query,
+      })
+      const { conversation_id, messages: exchange } = res.data.data
+      if (view === conversationView.value) {
+        currentConvId.value = conversation_id
+        messages.value.push(...exchange)
+      }
+    } catch (e) {
+      if (view === conversationView.value) {
+        const detail = e.response?.data?.detail
+        addMessage(question)
+        addMessage({
+          id: Date.now(),
+          role: 'assistant',
+          content: typeof detail === 'string' ? detail : '学术检索失败，请稍后重试',
+          msg_type: 'error',
+          created_at: new Date().toISOString(),
+        })
+      }
+      return
+    } finally {
+      paperSearch.value = null
+    }
+    await fetchConversations()
   }
 
   let _abortController = null
@@ -165,7 +218,10 @@ export const useChatStore = defineStore('chat', () => {
       const res = await http.post('/api/chat/send', { conversation_id: currentConvId.value, message: topic, mode: 'research' })
       if (res.data?.success) {
         const { conversation_id } = res.data.data
-        currentConvId.value = conversation_id; messages.value = []
+        if (currentConvId.value !== conversation_id) {
+          currentConvId.value = conversation_id
+          messages.value = []
+        }
         researchingConvId.value = conversation_id
         connectWebSocket(conversation_id)
         addMessage({ id: Date.now(), role: 'user', content: topic, msg_type: 'text', created_at: new Date().toISOString() })
@@ -268,6 +324,7 @@ export const useChatStore = defineStore('chat', () => {
   // ---- 选择对话 ----
   async function selectConversation(conv) {
     if (!conv || !conv.id) return
+    if (currentConvId.value !== conv.id) conversationView.value++
     currentConvId.value = conv.id
     mode.value = conv.mode || 'research'
     await fetchMessages(conv.id)
@@ -327,6 +384,7 @@ export const useChatStore = defineStore('chat', () => {
       if (res.data?.success) {
         conversations.value = conversations.value.filter(c => c.id !== convId)
         if (currentConvId.value === convId) {
+          conversationView.value++
           currentConvId.value = null
           messages.value = []
         }
@@ -353,6 +411,7 @@ export const useChatStore = defineStore('chat', () => {
   function closePlanPanel() { planPanelOpen.value = false }
 
   function resetStore() {
+    conversationView.value++
     conversations.value = []
     currentConvId.value = null
     messages.value = []
@@ -363,11 +422,11 @@ export const useChatStore = defineStore('chat', () => {
 
   return {
     conversations, currentConvId, messages, currentPlan, mode, switchMode,
-    isResearching, researchProgress, researchMessage, isChatting, wsConnected,
+    isResearching, researchProgress, researchMessage, isChatting, isSearchingPapers, pendingPaperMessages, wsConnected,
     planReportId, confirmResearch, revisePlan,
     planPanelOpen, openPlanPanel, closePlanPanel,
     fetchConversations, createConversation, fetchMessages, addMessage,
-    sendMessage, selectConversation, connectWebSocket, disconnectWebSocket,
+    sendMessage, searchPapers, selectConversation, connectWebSocket, disconnectWebSocket,
     deleteConversation, renameConversation, loadMore, resetStore,
   }
 })

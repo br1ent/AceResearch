@@ -45,7 +45,7 @@ class ConversationService:
         q = self.db.query(Message).filter(Message.conversation_id == conv_id)
         if user_id:
             q = q.filter(Message.user_id == user_id)
-        return q.order_by(Message.create_at.desc()).offset(offset).limit(limit).all()[::-1]
+        return q.order_by(Message.create_at.desc(), Message.id.desc()).offset(offset).limit(limit).all()[::-1]
 
     def add_message(
         self,
