@@ -6,6 +6,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from config.database import get_db
+from config.prompts import PromptNotConfiguredError, require_prompt
 from models.user import User
 from utils.auth import get_current_user
 from utils.user_llm import require_deepseek_key, require_dashscope_key
@@ -27,6 +28,10 @@ async def send_message_stream(
     require_deepseek_key(current_user.id)
     if mode == "knowledge":
         require_dashscope_key(current_user.id)
+    try:
+        system_prompt = require_prompt("knowledge" if mode == "knowledge" else "chat")
+    except PromptNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     conv_service = ConversationService(db)
 
@@ -47,7 +52,7 @@ async def send_message_stream(
         yield f"data: {first}\n\n"
 
         # 逐 token 推送
-        async for token in chat_service.chat_stream(conv.id, body.message, mode):
+        async for token in chat_service.chat_stream(conv.id, body.message, mode, system_prompt=system_prompt):
             yield f"data: {json.dumps({'type': 'token', 'content': token}, ensure_ascii=False)}\n\n"
 
         # 结束信号

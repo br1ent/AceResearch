@@ -1,8 +1,7 @@
-"""闲聊/知识库上下文组装节点：从 DB 读取历史、记忆、提示词，组装 LLM 消息列表"""
+"""闲聊/知识库上下文组装节点：结合系统提示词、历史与记忆。"""
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 
 from agents.chat.state import ChatState
-from config.prompts import get_chat_system_prompt, get_knowledge_system_prompt
 from config.database import SessionLocal
 
 
@@ -13,10 +12,7 @@ def build_context_node(state: ChatState) -> dict:
     mode = state.get("mode", "chat")
 
     # 1. 系统提示词
-    if mode == "knowledge":
-        system_prompt = get_knowledge_system_prompt()
-    else:
-        system_prompt = get_chat_system_prompt()
+    system_prompt = state["system_prompt"]
 
     # 2. 用户记忆（根据模式读取不同字段）
     memory_text = ""
@@ -60,7 +56,6 @@ def build_context_node(state: ChatState) -> dict:
         messages.append(HumanMessage(content=state["user_message"]))
 
     return {
-        "system_prompt": system_prompt,
         "memory_text": memory_text,
         "history": history_dicts,
         "messages": messages,

@@ -2,7 +2,7 @@
 from langchain_core.prompts import ChatPromptTemplate
 
 from config.agents import get_agent_settings
-from config.prompts import get_research_prompt
+from config.prompts import require_prompt
 from agents.research.sources import format_sources
 from agents.research.state import ResearchState
 from utils.user_llm import get_chat_llm
@@ -22,7 +22,7 @@ async def writer_node(state: ResearchState) -> dict:
         feedback_section = f"\n\n上次审查意见（请针对这些问题进行修改）：\n{reviewer_feedback}"
 
     prompt = ChatPromptTemplate.from_messages([
-        ("system", get_research_prompt("writer")),
+        ("system", require_prompt("research", "writer")),
         (
             "human",
             "报告标题：{title}\n\n大纲结构：\n{outline}\n\n综合分析：\n{analysis}\n\n搜索材料：\n{search_materials}{feedback_section}",

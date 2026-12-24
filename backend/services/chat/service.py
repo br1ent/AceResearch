@@ -66,7 +66,7 @@ class ChatService:
         conv = self.db.query(ConvModel).filter(ConvModel.id == conversation_id).first()
         return conv.user_id if conv else 0
 
-    async def chat_stream(self, conversation_id: int, user_message: str, mode: str = "chat"):
+    async def chat_stream(self, conversation_id: int, user_message: str, mode: str = "chat", *, system_prompt: str):
         self.conv_service.add_message(conv_id=conversation_id, role="user", content=user_message, msg_type="text")
         uid = self._get_current_user_id(conversation_id)
 
@@ -83,7 +83,7 @@ class ChatService:
             "user_message": user_message,
             "user_id": uid,
             "mode": mode,
-            "system_prompt": "",
+            "system_prompt": system_prompt,
             "memory_text": "",
             "history": [],
             "messages": [],

@@ -3,19 +3,13 @@ import asyncio
 import json
 
 from agents.guide.state import GuideState
-from config.prompts import get_research_prompt
+from config.prompts import require_prompt
 from schemas.research.guide import GuideResult
 from utils.user_llm import get_chat_llm
 
 
-class GuidePromptNotConfiguredError(RuntimeError):
-    """数据库中没有配置有效的 Guide 提示词。"""
-
-
 async def guide_node(state: GuideState) -> dict[str, GuideResult]:
-    system_prompt = get_research_prompt("guide").strip()
-    if not system_prompt:
-        raise GuidePromptNotConfiguredError
+    system_prompt = require_prompt("guide", "system")
 
     payload = json.dumps(
         {

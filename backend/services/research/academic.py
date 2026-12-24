@@ -7,7 +7,7 @@ import httpx
 from pydantic import BaseModel
 
 from config.agents import get_agent_settings
-from config.prompts import get_research_prompt
+from config.prompts import get_prompt
 from utils.logger import logger
 from utils.user_llm import get_chat_llm, get_effective_keys
 
@@ -79,7 +79,7 @@ async def add_recommendations(query: str, papers: list[AcademicPaper], user_id: 
     try:
         if not get_effective_keys(user_id)[0]:
             return
-        prompt = get_research_prompt("academic_recommendation").strip()
+        prompt = get_prompt("research", "academic_recommendation")
         if not prompt:
             return
         materials = {

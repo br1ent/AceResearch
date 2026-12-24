@@ -1,4 +1,4 @@
-"""Agent 提示词模型：研究模式/闲聊模式各有独立的系统提示词"""
+"""按模式和阶段存储 Agent 提示词。"""
 from sqlalchemy import Text
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql.sqltypes import String, Integer
@@ -11,7 +11,9 @@ class AgentPrompt(Base):
     __tablename__ = "agent_prompts"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="提示词ID")
-    mode: Mapped[str] = mapped_column(String(20), nullable=False, comment="模式: chat / research / knowledge")
+    mode: Mapped[str] = mapped_column(
+        String(20), nullable=False, comment="模式: chat / research / knowledge / memory / guide"
+    )
     stage: Mapped[str] = mapped_column(
         String(30), default="system",
         comment="阶段: system / planner / researcher / analyst / writer / reviewer / summarizer"

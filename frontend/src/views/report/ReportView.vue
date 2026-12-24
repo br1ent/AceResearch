@@ -277,7 +277,7 @@ function statusBadge(status) {
             <p v-if="currentReport.status !== 'completed'" class="text-base-content/60">报告完成后可生成。</p>
             <template v-else>
               <p class="text-base-content/70">根据当前报告推荐后续研究方向，并在适用时生成学习路线。</p>
-              <button type="button" class="btn btn-primary" :disabled="isGeneratingGuide" @click="generateReportGuide">
+              <button type="button" class="btn btn-neutral" :disabled="isGeneratingGuide" @click="generateReportGuide">
                 <Loader2 v-if="isGeneratingGuide" class="size-4 animate-spin" aria-hidden="true" />
                 {{ isGeneratingGuide ? '生成中…' : '生成导读' }}
               </button>

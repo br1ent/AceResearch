@@ -7,7 +7,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from agents.research.sources import citation_ids
 from agents.research.state import ResearchState
 from config.agents import get_agent_settings
-from config.prompts import get_research_prompt
+from config.prompts import require_prompt
 from utils.logger import review_logger
 from utils.telemetry import timed
 from utils.user_llm import get_chat_llm
@@ -45,7 +45,7 @@ async def reviewer_node(state: ResearchState, *, max_retries: int | None = None)
     available_sources = {source["index"] for source in sources}
     invalid_citations = sorted(citation_ids(report) - available_sources)
     prompt = ChatPromptTemplate.from_messages([
-        ("system", get_research_prompt("reviewer")),
+        ("system", require_prompt("research", "reviewer")),
         ("human", "报告标题：{title}\n\n大纲：\n{outline}\n\n报告全文：\n{report}"),
     ])
     chain = prompt | get_chat_llm(state["user_id"], temperature=0.0, max_tokens=1024)

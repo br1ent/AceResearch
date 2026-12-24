@@ -9,9 +9,9 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from agents.guide.graph import guide_graph
-from agents.guide.nodes.guide import GuidePromptNotConfiguredError
 from agents.research.sources import load_report_references
 from config.database import get_db
+from config.prompts import PromptNotConfiguredError
 from models.chat import Conversation
 from models.project import Report, ReportGuide
 from models.user import User
@@ -168,8 +168,8 @@ async def create_report_guide(
                 "content": content,
                 "sources": sources or [],
             })
-        except GuidePromptNotConfiguredError as exc:
-            raise HTTPException(status_code=503, detail="报告导读提示词尚未配置，请联系管理员") from exc
+        except PromptNotConfiguredError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         except TimeoutError as exc:
             raise HTTPException(status_code=504, detail="生成超时，请重试") from exc
         except (OpenAIError, ValueError) as exc:

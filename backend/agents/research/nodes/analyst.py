@@ -2,7 +2,7 @@
 from langchain_core.prompts import ChatPromptTemplate
 
 from config.agents import get_agent_settings
-from config.prompts import get_research_prompt
+from config.prompts import require_prompt
 from agents.research.sources import format_sources
 from agents.research.state import ResearchState
 from utils.user_llm import get_chat_llm
@@ -14,7 +14,7 @@ settings = get_agent_settings()
 async def analyst_node(state: ResearchState) -> dict:
     """分析节点：综合搜索结果"""
     prompt = ChatPromptTemplate.from_messages([
-        ("system", get_research_prompt("analyst")),
+        ("system", require_prompt("research", "analyst")),
         ("human", "研究主题：{topic}\n\n搜索材料：\n{search_materials}"),
     ])
 

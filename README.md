@@ -244,7 +244,9 @@ cd backend && python -m backend.tests.ace_eval_rewrite
 
 用户可在「我的报告」中为已完成的报告生成导读。同一次模型调用生成研究方向，并根据报告正文判断是否适用学习路线。结果保存到 `report_guides`，再次打开报告时直接读取。
 
-首次部署时，在 `agent_prompts` 表配置 `mode=research`、`stage=guide` 的提示词记录。将 Guide 的系统提示词填入 `content` 字段。
+在 `agent_prompts` 表配置 `mode=guide`、`stage=system`，将 Guide 的系统提示词填入 `content` 字段。已按旧方式配置的部署可把原 Guide 记录的 `mode` 和 `stage` 改为这两个值。
+
+Agent 系统提示词统一从数据库读取。闲聊使用 `chat/system`，文献库问答使用 `knowledge/system`。研究报告各节点使用 `research` 下的对应阶段。缺少必需的提示词时，相关请求会提示配置缺失。缺少 `research/summarizer` 时，报告完成后展示简短的完成通知。
 
 生成报告时，Researcher 同时检索 Tavily 网页和 OpenAlex 论文。任一路不可用时，只要合并后的来源数量达到要求即可继续生成。检索内容用于分析和写作，报告只保存参考文献的编号、标题和链接。点击正文引用可查看文献标题并打开原文，底部「参考文献」列表直接链接至原文。
 

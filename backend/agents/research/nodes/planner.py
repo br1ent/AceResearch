@@ -4,7 +4,7 @@ import json
 from langchain_core.prompts import ChatPromptTemplate
 
 from config.agents import get_agent_settings
-from config.prompts import get_research_prompt
+from config.prompts import require_prompt
 from agents.research.state import ResearchState, ResearchSubtask
 from utils.user_llm import get_chat_llm
 from utils.telemetry import timed
@@ -14,7 +14,7 @@ settings = get_agent_settings()
 
 async def planner_node(state: ResearchState) -> dict:
     """规划节点：生成大纲和子任务"""
-    system_prompt = get_research_prompt("planner")
+    system_prompt = require_prompt("research", "planner")
     prompt = ChatPromptTemplate.from_messages([
         ("system", system_prompt),
         ("human", "研究主题：{topic}"),
