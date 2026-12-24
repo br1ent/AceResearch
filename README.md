@@ -30,7 +30,7 @@ AceResearch 是一个基于大语言模型的智能研究平台，通过多个 A
 - Node.js 18+
 - MySQL 8.0+
 - Redis 7+
-- Tavily API Key（联网搜索，平台全局配置）
+- Tavily API Key（供网页检索使用，平台全局配置）
 - 大模型调用使用**用户自行申请的 API Key**（DeepSeek 与阿里云百炼），无需在服务端配置：
   - DeepSeek：https://platform.deepseek.com/api_keys
   - 阿里云百炼（嵌入 + 重排序 + Workspace ID）：https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key
@@ -240,14 +240,16 @@ cd backend && python -m backend.tests.ace_eval_rewrite
 
 输入框上方可切换「生成报告」和「学术检索」。学术检索按 OpenAlex 相关性展示最多 5 篇论文，包含作者、年份、摘要节选、论文链接和 DeepSeek 生成的简短推荐理由。检索结果会保存在当前对话。推荐提示词从 `agent_prompts` 表读取，使用 `mode=research`、`stage=academic_recommendation`。缺少提示词、DeepSeek Key 或推荐生成失败时，仍可查看论文资料。
 
+生成报告时，Researcher 同时检索 Tavily 网页和 OpenAlex 论文。任一路不可用时，只要合并后的来源数量达到要求即可继续生成。检索内容用于分析和写作，报告只保存参考文献的编号、标题和链接。点击正文引用可查看文献标题并打开原文，底部「参考文献」列表直接链接至原文。
+
 ```
 用户提交主题
   → Planner 生成大纲 + 子任务
   → 用户确认/修改方案（WebSocket 推送）
-  → Researcher 并行搜索资料（Tavily，Semaphore 限流 + 单路超时降级 + 来源不足兜底）
+  → Researcher 并行检索 Tavily 网页和 OpenAlex 论文，合并去重后统一编号
   → Analyst 综合分析结果
   → Writer 撰写报告
-  → Reviewer 质量评估（最多重写 2 次）
+  → Reviewer 质量评估（报告生成时最多重写 1 次）
   → Summarizer 生成摘要
   → 报告保存到"我的报告"
 ```
@@ -424,7 +426,7 @@ AceResearch/
 | `DEEPSEEK_BASE_URL` | DeepSeek API 地址 | `https://api.deepseek.com/v1` | 否 |
 | `DEEPSEEK_MODEL` | 模型名 | `deepseek-v4-flash` | 否 |
 | `DEEPSEEK_MAX_TOKENS` | 最大输出 Token | `8192` | 否 |
-| `TAVILY_API_KEY` | Tavily 搜索 Key | - | 是 |
+| `TAVILY_API_KEY` | Tavily 搜索 Key | - | 网页检索需要 |
 | `EMBEDDING_API_KEY` | 百炼 API Key（全局兜底，实际由用户配置） | - | 否 |
 | `RERANK_WORKSPACE_ID` | 百炼 Workspace ID（全局兜底，实际由用户配置） | - | 否 |
 | `RERANK_MODEL` | 重排序模型 | `qwen3-rerank` | 否 |

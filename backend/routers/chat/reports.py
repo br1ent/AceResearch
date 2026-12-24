@@ -1,7 +1,10 @@
 """报告路由"""
+import json
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from agents.research.sources import load_report_references
 from config.database import get_db
 from models.user import User
 from models.project import Report
@@ -79,7 +82,6 @@ def get_report_detail(
     current_user: User = Depends(get_current_user),
 ):
     """获取报告详情"""
-    import json as _json
     from models.chat import Conversation
     report = (
         db.query(Report)
@@ -93,16 +95,15 @@ def get_report_detail(
     review_log = None
     if report.review_log:
         try:
-            review_log = _json.loads(report.review_log)
-        except _json.JSONDecodeError:
-            review_log = None
-
-    sources = None
-    if report.sources:
-        try:
-            sources = _json.loads(report.sources)
-        except _json.JSONDecodeError:
-            sources = None
+            entries = json.loads(report.review_log)
+            if isinstance(entries, list):
+                fields = {"attempt", "passed", "score", "scores", "issues", "suggestions", "invalid_citations", "timestamp"}
+                review_log = [
+                    {key: value for key, value in entry.items() if key in fields}
+                    for entry in entries if isinstance(entry, dict)
+                ]
+        except json.JSONDecodeError:
+            pass
 
     return {
         "success": True,
@@ -113,7 +114,7 @@ def get_report_detail(
             "status": report.status,
             "reviewer_rewrite_count": report.reviewer_rewrite_count,
             "review_log": review_log,
-            "sources": sources,
+            "sources": load_report_references(report.sources),
             "created_at": report.create_at.isoformat() if report.create_at else None,
             },
         }

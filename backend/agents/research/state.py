@@ -1,4 +1,4 @@
-from typing import TypedDict, Optional, List
+from typing import TypedDict, Optional, List, NotRequired, Literal
 
 
 class ResearchSubtask(TypedDict):
@@ -15,6 +15,18 @@ class SearchResultItem(TypedDict):
     url: str
     content: str
     score: float
+    source_type: NotRequired[Literal["paper_abstract"]]
+
+
+class ReportReference(TypedDict):
+    index: int
+    title: str
+    url: str
+
+
+class ResearchMaterial(ReportReference):
+    excerpt: str
+    source_type: NotRequired[Literal["paper_abstract"]]
 
 
 class ReviewLogEntry(TypedDict):
@@ -40,7 +52,7 @@ class ResearchState(TypedDict):
     subtasks: List[ResearchSubtask]     # 研究子任务
 
     # 搜索阶段
-    search_results: List[SearchResultItem]  # 所有搜索结果汇总
+    search_results: List[ResearchMaterial]  # 已编号的临时检索材料
 
     # 分析阶段
     analysis: str                       # 综合分析文本

@@ -1,208 +1,113 @@
-"""Reviewer Agent：审查报告质量，决定是否通过或需要修改"""
+"""Reviewer Agent：审查报告质量及引用编号。"""
 import json
-import re
 from datetime import datetime, timezone
 
 from langchain_core.prompts import ChatPromptTemplate
 
+from agents.research.sources import citation_ids
+from agents.research.state import ResearchState
 from config.agents import get_agent_settings
 from config.prompts import get_research_prompt
-from agents.research.state import ResearchState
 from utils.logger import review_logger
-from utils.user_llm import get_chat_llm
 from utils.telemetry import timed
+from utils.user_llm import get_chat_llm
 
 settings = get_agent_settings()
 
 
-async def _extract_json(text: str, user_id: int) -> dict | None:
-    """分层提取 JSON：先尝试直接解析，再用正则匹配，最后用 LLM 修复"""
-    # 第一层：直接解析
+def _extract_json(text: str) -> dict | None:
     text = text.strip()
+    if text.startswith("```") and text.endswith("```"):
+        text = text.partition("\n")[2][:-3].strip()
     try:
-        return json.loads(text)
+        value = json.loads(text)
     except json.JSONDecodeError:
-        pass
-
-    # 第二层：去掉 markdown 代码块
-    cleaned = text
-    if cleaned.startswith("```"):
-        cleaned = cleaned.split("\n", 1)[1] if "\n" in cleaned else cleaned[3:]
-        cleaned = cleaned.rsplit("```", 1)[0]
-    cleaned = cleaned.strip()
-
-    try:
-        return json.loads(cleaned)
-    except json.JSONDecodeError:
-        pass
-
-    # 第三层：正则提取第一个 { } 或 [ ] 块
-    for pattern in (r"\{[\s\S]*\}", r"\[[\s\S]*\]"):
-        match = re.search(pattern, cleaned)
-        if match:
-            try:
-                return json.loads(match.group())
-            except json.JSONDecodeError:
-                continue
-
-    # 第四层：用 LLM 修复
-    try:
-        resp = await timed("reviewer_json_fix", get_chat_llm(user_id, temperature=0.0, max_tokens=1024).ainvoke([
-            ("system", "你是一个 JSON 修复器。提取下面文本中的 JSON 对象（包含 passed、issues、suggestions 字段），只输出 JSON，不要其他内容。"),
-            ("human", text[:2000]),
-        ]))
-        fixed = resp.content.strip()
-        if fixed.startswith("```"):
-            fixed = fixed.split("\n", 1)[1] if "\n" in fixed else fixed[3:]
-            fixed = fixed.rsplit("```", 1)[0]
-        return json.loads(fixed.strip())
-    except (json.JSONDecodeError, Exception):
-        pass
-
-    return None
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end < start:
+            return None
+        try:
+            value = json.loads(text[start:end + 1])
+        except json.JSONDecodeError:
+            return None
+    return value if isinstance(value, dict) and isinstance(value.get("passed"), bool) else None
 
 
-async def reviewer_node(state: ResearchState) -> dict:
-    """审查节点：评估报告质量"""
-    report_title = state.get("report_title", "未知标题")
+async def reviewer_node(state: ResearchState, *, max_retries: int | None = None) -> dict:
+    """保存质量审查结果和无效引用编号，供 Writer 修改。"""
+    report = state.get("report_draft", "")
+    title = state.get("report_title", "未知标题")
     retries = state.get("reviewer_retries", 0)
+    if not report.strip():
+        review_logger.error("报告草稿为空，无法审查 | 标题: {}", title)
+        return {"status": "failed", "error": "报告草稿为空"}
 
-    if not state.get("report_draft"):
-        review_logger.error("报告草稿为空，无法审查 | 标题: {}", report_title)
-        return {"final_report": "报告生成失败", "status": "failed", "error": "报告草稿为空"}
-
-    outline_text = "\n".join(f"- {s}" for s in state["outline"])
-
+    sources = state["search_results"]
+    available_sources = {source["index"] for source in sources}
+    invalid_citations = sorted(citation_ids(report) - available_sources)
     prompt = ChatPromptTemplate.from_messages([
         ("system", get_research_prompt("reviewer")),
-        (
-            "human",
-            "报告标题：{title}\n\n大纲：\n{outline}\n\n报告内容：\n{report}",
-        ),
+        ("human", "报告标题：{title}\n\n大纲：\n{outline}\n\n报告全文：\n{report}"),
     ])
-
     chain = prompt | get_chat_llm(state["user_id"], temperature=0.0, max_tokens=1024)
     response = await timed("reviewer", chain.ainvoke({
-        "title": report_title,
-        "outline": outline_text,
-        "report": state["report_draft"][:8000],
+        "title": title,
+        "outline": "\n".join(f"- {section}" for section in state["outline"]),
+        "report": report,
     }))
-
-    review = await _extract_json(response.content, state["user_id"])
-
-    # 解析失败 → 强制触发重写
+    review = _extract_json(response.content)
+    score = None
+    scores = {}
+    suggestions = ""
+    issues = []
+    passed = False
     if review is None:
-        review_logger.warning(
-            "第 {} 次审查 | JSON 解析失败 | 标题: {} | 原始输出前200字: {}",
-            retries + 1, report_title, response.content[:200],
-        )
-        if retries < settings.REVIEWER_MAX_RETRIES:
-            history = list(state.get("review_history", []))
-            history.append({
-                "attempt": retries + 1,
-                "passed": False,
-                "score": None,
-                "issues": ["JSON 解析失败"],
-                "suggestions": "请重新生成格式规范的报告",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            })
-            return {
-                "reviewer_retries": retries + 1,
-                "status": "reviewing",
-                "progress": 85.0,
-                "review_score": None,
-                "review_history": history,
-                "reviewer_feedback": "JSON 解析失败，请重新生成格式规范的报告",
-            }
-        else:
-            review_logger.warning("重试耗尽 ({}次)，放行报告 | 标题: {}", retries + 1, report_title)
-            return {
-                "final_report": state["report_draft"],
-                "status": "completed",
-                "progress": 100.0,
-            }
-
-    passed = review.get("passed", False)
-
-    # 评分：优先从 scores 字典取平均值，否则取 score 字段
-    scores_dict = review.get("scores")
-    if isinstance(scores_dict, dict) and scores_dict:
-        score = round(sum(scores_dict.values()) / len(scores_dict), 1)
+        issues.append("Reviewer 输出无法解析")
     else:
-        score = review.get("score")
+        raw_scores = review.get("scores")
+        if isinstance(raw_scores, dict):
+            scores = {name: value for name, value in raw_scores.items()
+                      if type(value) in {int, float} and 1 <= value <= 10}
+        if scores:
+            score = round(sum(scores.values()) / len(scores), 1)
+        elif type(review.get("score")) in {int, float} and 1 <= review["score"] <= 10:
+            score = review["score"]
 
-    # 问题列表：prompt 可能用 improvements 或 issues
-    issues = review.get("improvements") or review.get("issues") or []
-    if not isinstance(issues, list):
-        issues = [str(issues)]
+        raw_issues = review.get("improvements") or review.get("issues") or []
+        if isinstance(raw_issues, list):
+            issues.extend(issue[:300] for issue in raw_issues[:8] if isinstance(issue, str))
+        summary = review.get("summary") or review.get("suggestions")
+        if isinstance(summary, str):
+            suggestions = summary[:500]
+        passed = review["passed"]
 
-    # 建议/总结：prompt 可能用 summary 或 suggestions
-    suggestions = review.get("summary") or review.get("suggestions") or ""
+    if invalid_citations:
+        references = "、".join(f"[{number}]" for number in invalid_citations[:20])
+        issues.append(f"找不到对应来源的正文引用 {references}")
+        passed = False
+    elif review is not None:
+        threshold = settings.REVIEWER_PASS_THRESHOLD
+        if score is not None and threshold > 0 and score >= threshold:
+            passed = True
 
-    history = list(state.get("review_history", []))
-    history.append({
+    history = [*state.get("review_history", []), {
         "attempt": retries + 1,
         "passed": passed,
         "score": score,
-        "scores": scores_dict if isinstance(scores_dict, dict) else None,
+        "scores": scores or None,
         "issues": issues,
         "suggestions": suggestions,
+        "invalid_citations": invalid_citations,
         "timestamp": datetime.now(timezone.utc).isoformat(),
-    })
-
-    # 阈值覆盖：分数达标但 LLM 判不通过时，强制放行
-    threshold = settings.REVIEWER_PASS_THRESHOLD
-    if not passed and score is not None and threshold > 0 and score >= threshold:
-        passed = True
-        review_logger.info(
-            "第 {} 次审查 | LLM 判未通过 但分数 {} >= 阈值 {}，覆盖为通过 | 标题: {}",
-            retries + 1, score, threshold, report_title,
-        )
-
-    if passed:
-        subs = f" 子项: {scores_dict}" if isinstance(scores_dict, dict) else ""
-        sug = f" | 评价: {suggestions}" if suggestions else ""
-        review_logger.info(
-            "第 {} 次审查 | 通过 | 分数: {} |{}{} 标题: {}",
-            retries + 1, score, subs, sug, report_title,
-        )
+    }]
+    result = {"review_score": score, "review_history": history}
+    retry_limit = settings.REVIEWER_MAX_RETRIES if max_retries is None else max_retries
+    review_logger.info("第 {} 次审查 | 通过: {} | 标题: {}", retries + 1, passed, title)
+    if not passed and retries < retry_limit:
         return {
-            "final_report": state["report_draft"],
-            "status": "completed",
-            "progress": 100.0,
-            "review_score": score,
-            "review_history": history,
-        }
-
-    # 未通过
-    feedback_text = "问题列表：\n" + "\n".join(f"- {i}" for i in issues)
-    if suggestions:
-        feedback_text += f"\n\n改进建议：{suggestions}"
-
-    if retries < settings.REVIEWER_MAX_RETRIES:
-        subs = f" 子项: {scores_dict}" if isinstance(scores_dict, dict) else ""
-        review_logger.warning(
-            "第 {} 次审查 | 未通过 | 分数: {} |{} 问题数: {} | 触发第 {} 次重写 | 标题: {}",
-            retries + 1, score, subs, len(issues), retries + 1, report_title,
-        )
-        review_logger.debug("审查反馈: {}", feedback_text[:300])
-        return {
+            **result,
             "reviewer_retries": retries + 1,
             "status": "reviewing",
             "progress": 85.0,
-            "review_score": score,
-            "review_history": history,
-            "reviewer_feedback": feedback_text,
+            "reviewer_feedback": "\n".join([*issues, suggestions]).strip(),
         }
-    else:
-        review_logger.warning(
-            "第 {} 次审查 | 未通过 (重试耗尽，放行) | 分数: {} | 问题数: {} | 标题: {}",
-            retries + 1, score, len(issues), report_title,
-        )
-        return {
-            "final_report": state["report_draft"],
-            "status": "completed",
-            "progress": 100.0,
-            "review_score": score,
-            "review_history": history,
-        }
+    return {**result, "final_report": report, "status": "completed", "progress": 100.0}

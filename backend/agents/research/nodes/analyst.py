@@ -3,6 +3,7 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from config.agents import get_agent_settings
 from config.prompts import get_research_prompt
+from agents.research.sources import format_sources
 from agents.research.state import ResearchState
 from utils.user_llm import get_chat_llm
 from utils.telemetry import timed
@@ -12,11 +13,6 @@ settings = get_agent_settings()
 
 async def analyst_node(state: ResearchState) -> dict:
     """分析节点：综合搜索结果"""
-    materials = []
-    for i, r in enumerate(state["search_results"], 1):
-        materials.append(f"[来源 {i}] 标题：{r['title']}\nURL：{r['url']}\n内容：{r['content']}\n")
-    search_materials = "\n---\n".join(materials[:50])
-
     prompt = ChatPromptTemplate.from_messages([
         ("system", get_research_prompt("analyst")),
         ("human", "研究主题：{topic}\n\n搜索材料：\n{search_materials}"),
@@ -29,7 +25,7 @@ async def analyst_node(state: ResearchState) -> dict:
     )
     response = await timed("analyst", chain.ainvoke({
         "topic": state["topic"],
-        "search_materials": search_materials or "（无搜索结果）",
+        "search_materials": format_sources(state["search_results"]) or "（无搜索结果）",
     }))
 
     return {

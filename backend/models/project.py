@@ -28,7 +28,7 @@ class Report(Base):
         Text, nullable=True, comment="审查日志 JSON"
     )
     sources: Mapped[str | None] = mapped_column(
-        Text, nullable=True, comment="参考资料 JSON：[{index,title,url,summary}]"
+        Text, nullable=True, comment="参考文献 JSON：[{index,title,url}]"
     )
 
     def __repr__(self) -> str:

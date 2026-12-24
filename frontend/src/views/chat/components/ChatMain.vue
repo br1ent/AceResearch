@@ -91,7 +91,7 @@ function formatTime(isoStr) {
     <div v-if="visibleMessages.length === 0" class="flex-1 flex flex-col items-center justify-center px-6">
       <template v-if="chatStore.mode === 'research'">
         <h2 class="text-2xl font-bold mb-2">{{ userStore.username }}，今天想研究些什么领域？</h2>
-        <p v-if="isAcademicSearch" class="text-base-content/50 text-center max-w-md">输入主题或关键词，我会查找最多 5 篇相关论文</p>
+        <p v-if="isAcademicSearch" class="text-base-content/50 text-center max-w-md">输入主题或关键词，我会查找最多 5 篇相关论文以供你参考</p>
         <p v-else class="text-base-content/50 text-center max-w-md">请输入一个研究主题，我将为你规划研究任务、搜索资料并生成报告</p>
       </template>
       <template v-else-if="chatStore.mode === 'knowledge'">

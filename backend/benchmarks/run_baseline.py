@@ -113,12 +113,12 @@ async def run_one(planning: PlanningWorkflow, user_id: int, topic: str) -> dict:
     state.update(await researcher_node(state))
     state.update(await analyst_node(state))
     state.update(await writer_node(state))
-    state.update(await reviewer_node(state))
-    if state["status"] != "completed":
+    state.update(await reviewer_node(state, max_retries=1))
+    if state["status"] == "reviewing":
         state.update(await writer_node(state))
-        state.update(await reviewer_node(state))
+        state.update(await reviewer_node(state, max_retries=1))
 
-    final_report = state.get("final_report") or state.get("report_draft", "")
+    final_report = state.get("final_report", "")
     rewrites = state.get("reviewer_retries", 0)
 
     if final_report:

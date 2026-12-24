@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from agents.research.sources import load_report_references
 from config.database import get_db
 from models.chat import Conversation
 from models.plaza import ReportLike, ReportShare
@@ -134,21 +135,13 @@ def get_plaza_report_detail(
         is not None
     )
 
-    sources = None
-    if report.sources:
-        import json
-        try:
-            sources = json.loads(report.sources)
-        except json.JSONDecodeError:
-            sources = None
-
     return {
         "success": True,
         "data": {
             "id": share.id,
             "title": share.title,
             "content": report.content,
-            "sources": sources,
+            "sources": load_report_references(report.sources),
             "author": username,
             "author_photo": _photo_url(photo),
             "like_count": share.like_count,

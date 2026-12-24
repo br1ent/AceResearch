@@ -4,6 +4,7 @@ import json
 from sqlalchemy.orm import Session
 
 from agents.research.graph import PlanningWorkflow, ExecutionWorkflow
+from agents.research.sources import report_reference
 from config.database import SessionLocal
 from models.project import Report
 from utils.ws_manager import manager
@@ -203,7 +204,7 @@ class ResearchService:
                 "review_score": None, "review_history": [],
             }
 
-            await agent_broadcast("researcher", "正在搜索研究资料", f"共 {len(subtasks)} 个子任务，并行搜索中...", 30)
+            await agent_broadcast("researcher", "正在检索网页和学术文献", f"共 {len(subtasks)} 个子任务，并行检索中...", 30)
             from agents.research.nodes.researcher import researcher_node
             state.update(await researcher_node(state))
 
@@ -215,23 +216,23 @@ class ResearchService:
             from agents.research.nodes.writer import writer_node
             state.update(await writer_node(state))
 
-            await agent_broadcast("reviewer", "正在审查报告质量", "从完整性、准确性、深度等维度评分...", 82)
+            await agent_broadcast("reviewer", "正在审查报告质量", "检查大纲覆盖、正文结构和引用编号...", 82)
             from agents.research.nodes.reviewer import reviewer_node
-            state.update(await reviewer_node(state))
+            state.update(await reviewer_node(state, max_retries=1))
             # 附带审查分数
             review_score = state.get("review_score")
             if review_score is not None:
                 await agent_broadcast("reviewer", f"审查评分: {review_score} 分", "评估完成", 84)
-            if state["status"] != "completed":
+            if state["status"] == "reviewing":
                 await agent_broadcast("writer", "正在根据审查意见修改报告", f"第 {state.get('reviewer_retries', 0)} 次修改...", 88)
                 state.update(await writer_node(state))
                 await agent_broadcast("reviewer", "正在再次审查报告", "最终质量检查...", 95)
-                state.update(await reviewer_node(state))
+                state.update(await reviewer_node(state, max_retries=1))
                 review_score = state.get("review_score")
                 if review_score is not None:
                     await agent_broadcast("reviewer", f"最终评分: {review_score} 分", "审查完成", 97)
 
-            final_report = state.get("final_report") or state.get("report_draft", "")
+            final_report = state.get("final_report", "")
             rewrite_count = state.get("reviewer_retries", 0)
 
             if final_report:
@@ -245,18 +246,8 @@ class ResearchService:
                     history = state.get("review_history", [])
                     if history:
                         report.review_log = json.dumps(history, ensure_ascii=False)
-                    sources = [
-                        {
-                            "index": i,
-                            "title": r.get("title") or r.get("url", ""),
-                            "url": r.get("url", ""),
-                            "summary": (r.get("content") or "")[:200],
-                        }
-                        for i, r in enumerate(state.get("search_results", []), 1)
-                        if r.get("url")
-                    ]
-                    if sources:
-                        report.sources = json.dumps(sources, ensure_ascii=False)
+                    sources = [report_reference(source) for source in state["search_results"]]
+                    report.sources = json.dumps(sources, ensure_ascii=False)
                     db.commit()
 
                 # LLM 自动生成总结
@@ -288,6 +279,11 @@ class ResearchService:
         except Exception as e:
             error_detail = f"{type(e).__name__}: {str(e)}"
             logger.exception("Execution 失败: {}", error_detail)
+            db.rollback()
+            report = db.query(Report).filter(Report.id == report_id, Report.status == "generating").first()
+            if report:
+                report.status = "failed"
+                db.commit()
             await manager.broadcast(conversation_id, {"type": "error", "message": error_detail})
         finally:
             db.close()
