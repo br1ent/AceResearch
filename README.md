@@ -240,6 +240,12 @@ cd backend && python -m backend.tests.ace_eval_rewrite
 
 输入框上方可切换「生成报告」和「学术检索」。学术检索按 OpenAlex 相关性展示最多 5 篇论文，包含作者、年份、摘要节选、论文链接和 DeepSeek 生成的简短推荐理由。检索结果会保存在当前对话。推荐提示词从 `agent_prompts` 表读取，使用 `mode=research`、`stage=academic_recommendation`。缺少提示词、DeepSeek Key 或推荐生成失败时，仍可查看论文资料。
 
+### 报告导读
+
+用户可在「我的报告」中为已完成的报告生成导读。同一次模型调用生成研究方向，并根据报告正文判断是否适用学习路线。结果保存到 `report_guides`，再次打开报告时直接读取。
+
+首次部署时，在 `agent_prompts` 表配置 `mode=research`、`stage=guide` 的提示词记录。将 Guide 的系统提示词填入 `content` 字段。
+
 生成报告时，Researcher 同时检索 Tavily 网页和 OpenAlex 论文。任一路不可用时，只要合并后的来源数量达到要求即可继续生成。检索内容用于分析和写作，报告只保存参考文献的编号、标题和链接。点击正文引用可查看文献标题并打开原文，底部「参考文献」列表直接链接至原文。
 
 ```

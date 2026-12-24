@@ -78,11 +78,13 @@ def require_dashscope_key(user_id: int) -> str:
     return key
 
 
-def get_chat_llm(user_id: int | None, *, temperature: float, max_tokens: int) -> ChatOpenAI:
+def get_chat_llm(
+    user_id: int | None, *, temperature: float, max_tokens: int, max_retries: int | None = None
+) -> ChatOpenAI:
     """按用户构建 ChatOpenAI 客户端（带缓存，key 变更后自动重建）"""
     agent_settings = get_agent_settings()
     api_key = get_effective_keys(user_id)[0]
-    cache_key = (user_id or 0, api_key, temperature, max_tokens)
+    cache_key = (user_id or 0, api_key, temperature, max_tokens, max_retries)
     if cache_key not in _llm_cache:
         _llm_cache[cache_key] = ChatOpenAI(
             api_key=api_key,
@@ -90,6 +92,7 @@ def get_chat_llm(user_id: int | None, *, temperature: float, max_tokens: int) ->
             model=agent_settings.DEEPSEEK_MODEL,
             temperature=temperature,
             max_tokens=max_tokens,
+            max_retries=max_retries,
         )
     return _llm_cache[cache_key]
 

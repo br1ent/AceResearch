@@ -1,7 +1,7 @@
 """Report 模型"""
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Text
+from sqlalchemy import ForeignKey, JSON, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql.sqltypes import String, Integer, DateTime
 
@@ -33,3 +33,13 @@ class Report(Base):
 
     def __repr__(self) -> str:
         return f"<Report {self.id} title={self.title} status={self.status}>"
+
+
+class ReportGuide(Base):
+    """一份报告对应一份学习路线和研究方向。"""
+    __tablename__ = "report_guides"
+
+    report_id: Mapped[int] = mapped_column(
+        ForeignKey("reports.id", ondelete="CASCADE"), primary_key=True, comment="报告ID"
+    )
+    result: Mapped[dict] = mapped_column(JSON, nullable=False, comment="学习路线和研究方向")

@@ -1,6 +1,6 @@
 <script setup>
 import { ref, onMounted, computed } from 'vue'
-import { FileText, Trash2, Loader2, X, Clock, ChevronLeft, ChevronRight, Search, Share2, Undo2 } from '@lucide/vue'
+import { BookOpen, FileText, Trash2, Loader2, X, Clock, ChevronLeft, ChevronRight, Search, Share2, Undo2 } from '@lucide/vue'
 import http from '@/js/http/api.js'
 import ReportBody from '@/components/report/ReportBody.vue'
 
@@ -8,6 +8,14 @@ const reports = ref([])
 const loading = ref(true)
 const showModal = ref(false)
 const currentReport = ref(null)
+const reportTabs = [
+  { id: 'report', label: '研究报告' },
+  { id: 'guide', label: '报告导读' },
+]
+const activeTab = ref('report')
+const generatingGuideIds = ref(new Set())
+const guideError = ref('')
+const isGeneratingGuide = computed(() => generatingGuideIds.value.has(currentReport.value?.id))
 const publishingId = ref(null)
 const showDeleteModal = ref(false)
 const deletingReport = ref(null)
@@ -100,6 +108,8 @@ async function viewReport(report) {
     const res = await http.get(`/api/reports/${report.id}`)
     if (res.data?.success) {
       currentReport.value = res.data.data
+      activeTab.value = 'report'
+      guideError.value = ''
       showModal.value = true
     }
   } catch (e) { console.error('获取报告详情失败', e) }
@@ -108,6 +118,40 @@ async function viewReport(report) {
 function closeModal() {
   showModal.value = false
   currentReport.value = null
+}
+
+function navigateReportTabs(event, index) {
+  const last = reportTabs.length - 1
+  const nextTab = {
+    ArrowLeft: index === 0 ? last : index - 1,
+    ArrowRight: index === last ? 0 : index + 1,
+    Home: 0,
+    End: last,
+  }[event.key]
+  if (nextTab === undefined) return
+  event.preventDefault()
+  activeTab.value = reportTabs[nextTab].id
+  event.currentTarget.parentElement.querySelectorAll('[role="tab"]')[nextTab].focus()
+}
+
+async function generateReportGuide() {
+  const report = currentReport.value
+  if (!report || report.status !== 'completed' || report.guide || isGeneratingGuide.value) return
+
+  guideError.value = ''
+  generatingGuideIds.value.add(report.id)
+  try {
+    const res = await http.post(`/api/reports/${report.id}/guide`, null, { timeout: 40000 })
+    if (currentReport.value?.id === report.id) {
+      currentReport.value.guide = res.data.data
+    }
+  } catch (error) {
+    if (currentReport.value?.id === report.id) {
+      guideError.value = error.response?.data?.message || '生成失败，请重试'
+    }
+  } finally {
+    generatingGuideIds.value.delete(report.id)
+  }
 }
 
 function formatTime(isoStr) {
@@ -216,8 +260,67 @@ function statusBadge(status) {
           <h2 class="text-lg font-semibold truncate pr-4">{{ currentReport.title }}</h2>
           <button class="btn btn-ghost btn-sm btn-circle shrink-0" @click="closeModal"><X class="w-5 h-5" /></button>
         </div>
-        <div class="overflow-y-auto px-6 py-5" style="flex: 1; min-height: 0;">
-          <ReportBody :content="currentReport.content" :sources="currentReport.sources" />
+        <div class="tabs tabs-border px-6 shrink-0" role="tablist" aria-label="报告详情">
+          <button v-for="(tab, index) in reportTabs" :id="`report-tab-${tab.id}`" :key="tab.id"
+            type="button" role="tab" class="tab" :class="{ 'tab-active': activeTab === tab.id }"
+            :aria-selected="activeTab === tab.id" :aria-controls="`report-panel-${tab.id}`"
+            :tabindex="activeTab === tab.id ? 0 : -1" @click="activeTab = tab.id"
+            @keydown="navigateReportTabs($event, index)">
+            {{ tab.label }}
+          </button>
+        </div>
+        <div v-for="tab in reportTabs" v-show="activeTab === tab.id" :id="`report-panel-${tab.id}`" :key="tab.id"
+          class="flex-1 min-h-0 overflow-y-auto px-6 py-5" role="tabpanel" :aria-labelledby="`report-tab-${tab.id}`"
+          tabindex="0">
+          <ReportBody v-if="tab.id === 'report'" :content="currentReport.content" :sources="currentReport.sources" />
+          <div v-else-if="!currentReport.guide" class="flex flex-col items-center gap-3 py-12 text-center">
+            <p v-if="currentReport.status !== 'completed'" class="text-base-content/60">报告完成后可生成。</p>
+            <template v-else>
+              <p class="text-base-content/70">根据当前报告推荐后续研究方向，并在适用时生成学习路线。</p>
+              <button type="button" class="btn btn-primary" :disabled="isGeneratingGuide" @click="generateReportGuide">
+                <Loader2 v-if="isGeneratingGuide" class="size-4 animate-spin" aria-hidden="true" />
+                {{ isGeneratingGuide ? '生成中…' : '生成导读' }}
+              </button>
+              <p v-if="isGeneratingGuide" class="sr-only" role="status">正在生成报告导读。</p>
+              <p v-if="guideError" class="text-error text-sm" role="alert">{{ guideError }}</p>
+            </template>
+          </div>
+          <div v-else class="space-y-8">
+            <section aria-labelledby="guide-learning-heading">
+              <h3 id="guide-learning-heading" class="mb-3 text-lg font-semibold">学习路线</h3>
+              <ol v-if="currentReport.guide.learning_path?.length" class="grid gap-4">
+                <li v-for="(stage, index) in currentReport.guide.learning_path" :key="index"
+                  class="rounded-xl border border-base-300 p-4 sm:p-5">
+                  <h4 class="font-semibold">{{ stage.stage }}</h4>
+                  <ul class="mt-2 list-disc space-y-1 pl-5 text-base-content/80">
+                    <li v-for="(topic, topicIndex) in stage.topics" :key="topicIndex">{{ topic }}</li>
+                  </ul>
+                  <p class="mt-3 text-sm"><span class="font-semibold">完成目标</span> {{ stage.outcome }}</p>
+                </li>
+              </ol>
+              <p v-else class="rounded-xl bg-base-200 px-4 py-3 text-sm text-base-content/70">
+                {{ currentReport.guide.learning_path_reason }}
+              </p>
+            </section>
+            <section aria-labelledby="guide-directions-heading">
+              <h3 id="guide-directions-heading" class="text-lg font-semibold">研究方向</h3>
+              <p class="mb-3 mt-1 text-sm text-base-content/60">以下是基于当前报告提出的待验证方向。</p>
+              <ul class="grid gap-4">
+                <li v-for="(direction, index) in currentReport.guide.research_directions" :key="index"
+                  class="rounded-xl border border-base-300 p-4 sm:p-5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h4 class="font-semibold">{{ direction.name }}</h4>
+                    <span class="badge badge-outline badge-sm">入门难度 · {{ direction.difficulty }}</span>
+                  </div>
+                  <p class="mt-2 text-base-content/80">{{ direction.background_and_value }}</p>
+                  <h5 class="mt-3 text-sm font-semibold">可以探索的问题</h5>
+                  <ul class="mt-1 list-disc space-y-1 pl-5 text-sm text-base-content/80">
+                    <li v-for="(question, questionIndex) in direction.questions" :key="questionIndex">{{ question }}</li>
+                  </ul>
+                </li>
+              </ul>
+            </section>
+          </div>
         </div>
       </div>
     </div>
