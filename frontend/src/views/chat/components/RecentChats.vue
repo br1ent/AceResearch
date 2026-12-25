@@ -117,8 +117,8 @@ function formatTime(isoStr) {
       <div
         v-for="conv in chatStore.conversations"
         :key="conv.id"
-        class="group flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-base-200 cursor-pointer transition-colors"
-        :class="{ 'bg-base-200': chatStore.currentConvId === conv.id }"
+        class="conversation-row group relative flex items-center gap-3 px-3 py-3 rounded-lg cursor-pointer transition-colors"
+        :aria-current="chatStore.currentConvId === conv.id ? 'true' : undefined"
         @click="selectChat(conv)"
       >
         <div class="w-5 h-5 shrink-0 flex items-center justify-center">
@@ -127,7 +127,7 @@ function formatTime(isoStr) {
         </div>
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-2">
-            <p class="text-sm font-medium truncate" :title="conv.title">{{ conv.title }}</p>
+            <p class="conversation-title text-sm font-medium truncate" :title="conv.title">{{ conv.title }}</p>
             <span
               class="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
               :class="conv.mode === 'research' ? 'bg-info/10 text-info' : conv.mode === 'knowledge' ? 'bg-accent/10 text-accent' : 'bg-success/10 text-success'"
@@ -190,3 +190,31 @@ function formatTime(isoStr) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.conversation-row:not([aria-current]):hover {
+  background: var(--color-base-200);
+}
+.conversation-row[aria-current] {
+  --selection-bar: #1878cb;
+  background: #e4f2ff;
+  box-shadow: inset 0 0 0 1px #a6d3f6;
+}
+html[data-theme="dark"] .conversation-row[aria-current] {
+  --selection-bar: #65baff;
+  background: #18364d;
+  box-shadow: inset 0 0 0 1px #346387;
+}
+.conversation-row[aria-current]::before {
+  content: "";
+  position: absolute;
+  inset-block: 10px;
+  inset-inline-start: 0;
+  width: 4px;
+  border-radius: 4px;
+  background: var(--selection-bar);
+}
+.conversation-row[aria-current] .conversation-title {
+  font-weight: 700;
+}
+</style>

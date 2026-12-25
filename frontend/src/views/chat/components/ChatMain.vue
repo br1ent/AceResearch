@@ -2,23 +2,46 @@
 import { ref, onUnmounted, onMounted, watch, computed, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { Send, Loader2, BookOpen, FileText, LibraryBig, TextSearch, ArrowUp } from '@lucide/vue'
-import { useUserStore } from '@/stores/user.js'
 import { useChatStore } from '@/stores/chat.js'
 import { useKnowledgeStore } from '@/stores/knowledge.js'
 import AvatarBox from './AvatarBox.vue'
 
-const userStore = useUserStore()
 const chatStore = useChatStore()
 const knowledgeStore = useKnowledgeStore()
 const route = useRoute()
 
 const inputText = ref('')
 const inputRef = ref(null)
-const features = [
-  [LibraryBig, '查找文献', '按主题和年份查找论文，查看摘要和原文链接。'],
-  [TextSearch, '解释概念', '用例子讲清研究术语，也可以结合论文追问。'],
-]
-const isAssistantWelcome = computed(() => chatStore.mode === 'chat' && !chatStore.messages.length)
+const welcomePages = {
+  chat: {
+    title: '今天想弄懂什么？',
+    intro: '查找相关论文，或从一个想弄懂的概念开始。',
+    input: '论文主题或研究问题',
+    features: [
+      [LibraryBig, '查找文献', '按主题和年份查找论文，查看摘要和原文链接。'],
+      [TextSearch, '解释概念', '用例子讲清研究术语，也可以结合论文追问。'],
+    ],
+  },
+  research: {
+    title: '想围绕什么写一份报告？',
+    intro: '写下研究主题，先看提纲，再决定报告要重点展开什么。',
+    input: '研究主题、范围或重点问题',
+    features: [
+      [TextSearch, '确认提纲', '查看拟定的章节和研究问题，按需要调整方向。'],
+      [FileText, '生成报告', '确认方案后，助手会检索资料并撰写带参考来源的报告。'],
+    ],
+  },
+  knowledge: {
+    title: '想从文献里读懂什么？',
+    intro: '从已上传的文献中找答案，也可以先上传一篇新文献。',
+    input: '文献名称和你想了解的问题',
+    features: [
+      [BookOpen, '总结文献', '梳理文献的研究问题、方法和主要发现。'],
+      [TextSearch, '针对原文提问', '询问某个术语、实验或结论在文中是怎样描述的。'],
+    ],
+  },
+}
+const welcome = computed(() => welcomePages[chatStore.mode])
 const isInputBusy = computed(() => chatStore.isResearching || chatStore.isChatting)
 const inputPlaceholder = computed(() => {
   if (chatStore.mode === 'research') return chatStore.isResearching ? '研究进行中...' : '输入研究主题...'
@@ -75,45 +98,33 @@ function formatTime(isoStr) {
 
 <template>
   <div class="flex flex-col h-full">
-    <section v-if="isAssistantWelcome" class="assistant-welcome" aria-labelledby="assistant-welcome-title">
+    <section v-if="!visibleMessages.length" class="assistant-welcome" aria-labelledby="assistant-welcome-title">
       <div class="welcome-inner">
         <header class="welcome-heading">
           <div class="book-mark" aria-hidden="true"><i></i><i></i><i></i></div>
-          <h2 id="assistant-welcome-title">今天想弄懂什么？</h2>
-          <p>查找相关论文，或从一个想弄懂的概念开始。</p>
+          <h2 id="assistant-welcome-title">{{ welcome.title }}</h2>
+          <p>{{ welcome.intro }}</p>
         </header>
         <form class="welcome-composer" @submit.prevent="sendMessage">
           <textarea ref="inputRef" v-model="inputText" maxlength="16000" rows="3"
-            aria-label="论文主题或研究问题" placeholder="输入论文主题或研究问题…"
+            :aria-label="welcome.input" :placeholder="'输入' + welcome.input + '…'"
             :disabled="isInputBusy"
             @keydown.enter.exact="event => { if (!event.isComposing && event.keyCode !== 229) { event.preventDefault(); sendMessage() } }" />
           <div class="welcome-actions">
-            <button type="submit" class="welcome-send" aria-label="发送研究问题"
+            <router-link v-if="chatStore.mode === 'knowledge'" :to="{ name: 'documents-index' }"
+              class="btn btn-ghost btn-sm mr-auto gap-2"><BookOpen :size="16" />管理文献</router-link>
+            <button type="submit" class="welcome-send" aria-label="发送"
               :disabled="!inputText.trim() || isInputBusy"><ArrowUp :size="20" /></button>
           </div>
         </form>
-        <dl class="welcome-features" aria-label="研究助手功能">
-          <div v-for="[icon, label, description] in features" :key="label">
+        <dl class="welcome-features" aria-label="功能说明">
+          <div v-for="[icon, label, description] in welcome.features" :key="label">
             <dt><component :is="icon" :size="16" aria-hidden="true" />{{ label }}</dt>
             <dd>{{ description }}</dd>
           </div>
         </dl>
       </div>
     </section>
-    <div v-else-if="visibleMessages.length === 0" class="flex-1 flex flex-col items-center justify-center px-6">
-      <template v-if="chatStore.mode === 'research'">
-        <h2 class="text-2xl font-bold mb-2">{{ userStore.username }}，今天想研究些什么领域？</h2>
-        <p class="text-base-content/50 text-center max-w-md">请输入一个研究主题，我将为你规划研究任务、搜索资料并生成报告</p>
-      </template>
-      <template v-else-if="chatStore.mode === 'knowledge'">
-        <h2 class="text-2xl font-bold mb-2">📁 文献库检索</h2>
-        <p class="text-base-content/50 text-center max-w-md">总结已上传的文献，或针对原文提问。</p>
-        <router-link :to="{ name: 'documents-index' }" class="btn btn-outline btn-sm btn-ghost mt-4 gap-2">
-          <BookOpen class="w-4 h-4" /> 管理文献
-        </router-link>
-      </template>
-    </div>
-
     <!-- 消息列表 -->
     <div v-if="visibleMessages.length > 0" class="msg-scroll-container flex-1 overflow-y-auto px-6 py-4 space-y-4">
       <div v-if="chatStore.hasMore" class="flex justify-center">
@@ -194,7 +205,7 @@ function formatTime(isoStr) {
     </div>
 
     <!-- 输入区域 -->
-    <div v-if="!isAssistantWelcome" class="border-t border-base-200 p-4">
+    <div v-if="visibleMessages.length" class="border-t border-base-200 p-4">
       <div class="max-w-4xl mx-auto flex gap-2">
         <input v-model="inputText" ref="inputRef" type="text" class="input input-bordered w-full rounded-full pl-4"
           :placeholder="inputPlaceholder" :maxlength="16000"
