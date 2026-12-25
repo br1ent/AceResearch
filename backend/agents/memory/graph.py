@@ -1,10 +1,11 @@
 """记忆 LangGraph：START → extract_memory → END"""
 from langgraph.graph import StateGraph, END
-from typing import TypedDict, Optional
+from typing import TypedDict, Literal
 from agents.memory.nodes.extract import extract_memory_node
 
 
 class MemoryState(TypedDict):
+    mode: Literal["chat", "knowledge"]
     user_id: int
     dialogue: str          # 最近的对话文本
     existing_memory: str   # 用户已有的 memory 字段

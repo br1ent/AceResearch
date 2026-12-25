@@ -1,4 +1,4 @@
-"""闲聊/知识库上下文组装节点：结合系统提示词、历史与记忆。"""
+"""研究助手/知识库上下文组装节点：结合系统提示词、历史与记忆。"""
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 
 from agents.chat.state import ChatState
@@ -34,7 +34,7 @@ def build_context_node(state: ChatState) -> dict:
         from services.chat.conversation import ConversationService
         conv_service = ConversationService(db)
         history = conv_service.get_messages(conversation_id, limit=20)
-        history_dicts = [{"role": m.role, "content": m.content} for m in history]
+        history_dicts = [{"role": m.role, "content": m.content} for m in history if m.msg_type == "text"]
     finally:
         db.close()
 

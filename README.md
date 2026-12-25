@@ -16,7 +16,7 @@ AceResearch 是一个基于大语言模型的智能研究平台，通过多个 A
 - **并发与可靠性** — Researcher 基于 asyncio.gather 并行检索，Semaphore 限流 + 单路超时降级 + 来源不足显式失败
 - **RAG 文献库** — 上传 PDF 文献，切片 + 向量检索 + 重排序，精准文献问答
 - **流式对话** — SSE 实时推送，用户即时看到 AI 回复内容
-- **独立记忆** — 闲聊和文献库对话各自拥有独立记忆，文献库模式每轮独立检索无历史污染
+- **独立记忆** — 研究助手和文献库对话各自拥有独立记忆，文献库模式每轮独立检索无历史污染
 - **报告广场** — 一键发布报告到广场，全站用户可浏览、点赞，支持按标题/作者搜索和点赞量/日期排序
 - **用户级 API Key** — 用户在个人资料页配置自己的 DeepSeek / 阿里云百炼 Key，未配置则对应功能不可用
 - **Token 安全** — Redis 白名单机制，logout 后 Token 立即失效
@@ -139,7 +139,7 @@ cd frontend && npm run build
 
 | 功能 | 说明 |
 |------|------|
-| **闲聊模式** | DeepSeek + Tool Calling（联网搜索、天气、时间） |
+| **研究助手模式** | DeepSeek + OpenAlex 论文检索与概念问答 |
 | **研究模式** | 五 Agent 协作，主题规划 → 搜索 → 分析 → 撰写 → 审查 |
 | **文献库 RAG** | PDF 文献上传，切片 + 向量召回(10) + 重排序(3) |
 | **报告广场** | 发布报告到广场，点赞/搜索/排序（登录可用） |
@@ -161,7 +161,7 @@ cd frontend && npm run build
 ├─────────────────────────────────────────────────────────┤
 │                  后端 (FastAPI)                      │
 ├────────────┬───────────────────┬────────────────────────┤
-│  闲聊模式   │    研究模式       │     文献库 RAG         │
+│  研究助手模式   │    研究模式       │     文献库 RAG         │
 │ ChatGraph  │ Planning + Exec │  ChatGraph (KB Tools)│
 │ + ReAct    │   Workflow      │  + 切片 + 重排序    │
 ├────────────┴────────────────────┴───────────────────────┤
@@ -233,12 +233,12 @@ cd backend && python -m backend.tests.ace_eval_rewrite
 
 - 用户在「个人资料 → 模型 API 配置」中填写自己的 DeepSeek API Key、阿里云百炼 API Key 和 Workspace ID（页面提供申请入口链接，模型名只读展示）
 - 后端按用户构建 LLM / Embedding 客户端并缓存；Key 变更后缓存自动失效
-- 未配置 Key 的用户无法使用对应功能：DeepSeek Key 缺失不能使用闲聊/研究，百炼 Key 缺失不能使用文献库
+- 未配置 Key 的用户无法使用对应功能：DeepSeek Key 缺失不能使用研究助手/研究，百炼 Key 缺失不能使用文献库
 - Key 仅存于数据库，接口只返回掩码（`sk-****1234`）
 
 ## 研究模式流程
 
-输入框上方可切换「生成报告」和「学术检索」。学术检索按 OpenAlex 相关性展示最多 5 篇论文，包含作者、年份、摘要节选、论文链接和 DeepSeek 生成的简短推荐理由。检索结果会保存在当前对话。推荐提示词从 `agent_prompts` 表读取，使用 `mode=research`、`stage=academic_recommendation`。缺少提示词、DeepSeek Key 或推荐生成失败时，仍可查看论文资料。
+研究模式直接生成报告。研究助手支持查论文和解释概念。文献总结在文献库检索中使用。OpenAlex 按年份检索，每次返回最多 5 篇，结果保存在当前会话。按论文编号追问时，助手使用已保存的摘要和对话记录。
 
 ### 报告导读
 
@@ -246,7 +246,7 @@ cd backend && python -m backend.tests.ace_eval_rewrite
 
 在 `agent_prompts` 表配置 `mode=guide`、`stage=system`，将 Guide 的系统提示词填入 `content` 字段。已按旧方式配置的部署可把原 Guide 记录的 `mode` 和 `stage` 改为这两个值。
 
-Agent 系统提示词统一从数据库读取。闲聊使用 `chat/system`，文献库问答使用 `knowledge/system`。研究报告各节点使用 `research` 下的对应阶段。缺少必需的提示词时，相关请求会提示配置缺失。缺少 `research/summarizer` 时，报告完成后展示简短的完成通知。
+Agent 系统提示词统一从数据库读取。研究助手使用 `chat/assistant`，记忆提取使用 `memory/extract`，文献库问答使用 `knowledge/system`。研究报告各节点使用 `research` 下的对应阶段。缺少必需的提示词时，相关请求会提示配置缺失。缺少 `research/summarizer` 时，报告完成后展示简短的完成通知。
 
 生成报告时，Researcher 同时检索 Tavily 网页和 OpenAlex 论文。任一路不可用时，只要合并后的来源数量达到要求即可继续生成。检索内容用于分析和写作，报告只保存参考文献的编号、标题和链接。点击正文引用可查看文献标题并打开原文，底部「参考文献」列表直接链接至原文。
 
@@ -320,7 +320,7 @@ AceResearch/
 ├── backend/
 │   ├── main.py                   # FastAPI 入口，路由注册
 │   ├── agents/
-│   │   ├── chat/                 # 闲聊/文献库 Agent (ChatGraph + ReAct)
+│   │   ├── chat/                 # 研究助手/文献库 Agent (ChatGraph + ReAct)
 │   │   ├── research/             # 研究 Agent (Planner/Researcher/Analyst/Writer/Reviewer)
 │   │   └── memory/               # 记忆提取 Agent
 │   ├── services/
@@ -374,7 +374,7 @@ AceResearch/
 | GET    | `/api/chat/conversations/{id}/messages` | 消息历史 |
 | GET    | `/api/chat/conversations/{id}/report` | 获取研究报告 |
 | POST   | `/api/chat/send` | 发起研究（WebSocket 进度） |
-| POST   | `/api/chat/send/stream` | 闲聊/文献库流式输出（SSE） |
+| POST   | `/api/chat/send/stream` | 研究助手/文献库流式输出（SSE） |
 
 ### 研究
 

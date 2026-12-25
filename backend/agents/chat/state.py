@@ -1,10 +1,10 @@
-"""闲聊模式 LangGraph 状态定义"""
+"""研究模式 LangGraph 状态定义"""
 from typing import TypedDict, List
 from langchain_core.messages import BaseMessage
 
 
 class ChatState(TypedDict):
-    """闲聊图的共享状态"""
+    """研究模式图的共享状态"""
     conversation_id: int
     user_message: str
     user_id: int

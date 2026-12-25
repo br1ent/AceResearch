@@ -47,7 +47,7 @@ function goPlaza() {
     </div>
     <!-- 中间导航 -->
     <div class="navbar-center flex items-center gap-1">
-      <button class="btn btn-sm px-4" :class="isModeActive('chat') ? 'btn-neutral' : 'btn-ghost'" @click="goMode('chat')">闲聊模式</button>
+      <button class="btn btn-sm px-4" :class="isModeActive('chat') ? 'btn-neutral' : 'btn-ghost'" @click="goMode('chat')">研究助手</button>
       <button class="btn btn-sm px-4" :class="isModeActive('research') ? 'btn-neutral' : 'btn-ghost'" @click="goMode('research')">研究模式</button>
       <button class="btn btn-sm px-4" :class="isModeActive('knowledge') ? 'btn-neutral' : 'btn-ghost'" @click="goMode('knowledge')">文献库检索</button>
       <button class="btn btn-sm px-4" :class="route.name === 'plaza-index' ? 'btn-neutral' : 'btn-ghost'" @click="goPlaza">报告广场</button>

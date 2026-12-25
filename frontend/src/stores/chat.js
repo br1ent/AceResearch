@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import http, { getAccessToken } from '@/js/http/api.js'
 
@@ -18,12 +18,6 @@ export const useChatStore = defineStore('chat', () => {
   const currentPlan = ref(null)   // {report_title, outline, subtasks, report_id}
   const planPanelOpen = ref(false)
   const conversationView = ref(0)
-  const paperSearch = ref(null)
-  const isSearchingPapers = computed(() => paperSearch.value !== null)
-  const pendingPaperMessages = computed(() =>
-    paperSearch.value?.view === conversationView.value ? paperSearch.value.messages : [],
-  )
-
   // ---- 模式切换 ----
   function switchMode(newMode, force = false) {
     if (!force && (isResearching.value || isChatting.value)) return
@@ -33,8 +27,7 @@ export const useChatStore = defineStore('chat', () => {
     messages.value = []
     currentPlan.value = null
     if (force) {
-      _abortController?.abort()
-      _abortController = null
+      _abortStream()
       isResearching.value = false
       researchingConvId.value = null
       researchProgress.value = 0
@@ -147,59 +140,13 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   // ---- 发送消息 ----
-  async function sendMessage(text) {
-    if (isResearching.value || isSearchingPapers.value) return null
+  async function sendMessage(text, paperResultId = null) {
+    if (isResearching.value) return null
     // 如果正在聊天，打断当前回复
     if (isChatting.value) {
       _abortStream()
     }
-    return mode.value === 'research' ? _startResearch(text) : _sendChat(text)
-  }
-
-  async function searchPapers(query) {
-    if (mode.value !== 'research' || isResearching.value || isSearchingPapers.value) return
-    const view = conversationView.value
-    const created_at = new Date().toISOString()
-    const question = { role: 'user', content: query, msg_type: 'text', created_at }
-    paperSearch.value = {
-      view,
-      messages: [
-        question,
-        {
-          role: 'assistant',
-          content: '正在帮您检索相关论文，请稍等片刻...',
-          msg_type: 'academic_search_pending',
-          created_at,
-        },
-      ],
-    }
-    try {
-      const res = await http.post('/api/chat/research/papers', {
-        conversation_id: currentConvId.value,
-        query,
-      })
-      const { conversation_id, messages: exchange } = res.data.data
-      if (view === conversationView.value) {
-        currentConvId.value = conversation_id
-        messages.value.push(...exchange)
-      }
-    } catch (e) {
-      if (view === conversationView.value) {
-        const detail = e.response?.data?.detail
-        addMessage(question)
-        addMessage({
-          id: Date.now(),
-          role: 'assistant',
-          content: typeof detail === 'string' ? detail : '学术检索失败，请稍后重试',
-          msg_type: 'error',
-          created_at: new Date().toISOString(),
-        })
-      }
-      return
-    } finally {
-      paperSearch.value = null
-    }
-    await fetchConversations()
+    return mode.value === 'research' ? _startResearch(text) : _sendChat(text, paperResultId)
   }
 
   let _abortController = null
@@ -246,9 +193,11 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  async function _sendChat(text) {
+  async function _sendChat(text, paperResultId) {
     isChatting.value = true
     // 用户消息
+    const view = conversationView.value
+    const controller = new AbortController()
     const userMsgId = Date.now()
     addMessage({ id: userMsgId, role: 'user', content: text, msg_type: 'text', created_at: new Date().toISOString() })
     // 占位：空的助手消息，后续流式填充
@@ -256,7 +205,7 @@ export const useChatStore = defineStore('chat', () => {
     addMessage({ id: assistantMsgId, role: 'assistant', content: '', msg_type: 'text', created_at: new Date().toISOString() })
 
     try {
-      _abortController = new AbortController()
+      _abortController = controller
       const baseUrl = ''
       const res = await fetch(`${baseUrl}/api/chat/send/stream`, {
         method: 'POST',
@@ -268,6 +217,7 @@ export const useChatStore = defineStore('chat', () => {
         body: JSON.stringify({
           conversation_id: currentConvId.value,
           message: text,
+          paper_result_id: paperResultId,
           mode: mode.value,
         }),
       })
@@ -288,6 +238,7 @@ export const useChatStore = defineStore('chat', () => {
 
       while (true) {
         const { done, value } = await reader.read()
+        if (view !== conversationView.value || controller.signal.aborted) return
         if (done) break
 
         buffer += decoder.decode(value, { stream: true })
@@ -303,6 +254,10 @@ export const useChatStore = defineStore('chat', () => {
               if (data.type === 'token') {
                 fullText += data.content
                 updateLastMessage(fullText)
+              } else if (data.type === 'status') {
+                updateLastMessage(data.content)
+              } else if (data.type === 'academic_results') {
+                messages.value.splice(-1, 1, data.message)
               } else if (data.type === 'meta') {
                 currentConvId.value = data.conversation_id
               }
@@ -314,10 +269,12 @@ export const useChatStore = defineStore('chat', () => {
       // 流结束，刷新对话列表
       await fetchConversations()
     } catch (e) {
+      if (controller.signal.aborted || view !== conversationView.value) return
       console.error('聊天失败', e)
+      if (messages.value.at(-1)?.id !== assistantMsgId) return
       updateLastMessage(`❌ ${e.message || '请求失败，请稍后重试'}`)
     } finally {
-      isChatting.value = false
+      if (_abortController === controller) _abortStream()
     }
   }
 
@@ -422,11 +379,11 @@ export const useChatStore = defineStore('chat', () => {
 
   return {
     conversations, currentConvId, messages, currentPlan, mode, switchMode,
-    isResearching, researchProgress, researchMessage, isChatting, isSearchingPapers, pendingPaperMessages, wsConnected,
+    isResearching, researchProgress, researchMessage, isChatting, wsConnected,
     planReportId, confirmResearch, revisePlan,
     planPanelOpen, openPlanPanel, closePlanPanel,
     fetchConversations, createConversation, fetchMessages, addMessage,
-    sendMessage, searchPapers, selectConversation, connectWebSocket, disconnectWebSocket,
+    sendMessage, selectConversation, connectWebSocket, disconnectWebSocket,
     deleteConversation, renameConversation, loadMore, resetStore,
   }
 })

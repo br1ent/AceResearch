@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onUnmounted, onMounted, watch, computed, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { Send, Loader2, BookOpen, FileText, Lock } from '@lucide/vue'
+import { Send, Loader2, BookOpen, FileText, LibraryBig, TextSearch, ArrowUp } from '@lucide/vue'
 import { useUserStore } from '@/stores/user.js'
 import { useChatStore } from '@/stores/chat.js'
 import { useKnowledgeStore } from '@/stores/knowledge.js'
@@ -14,14 +14,15 @@ const route = useRoute()
 
 const inputText = ref('')
 const inputRef = ref(null)
-const researchAction = ref('report')
-const isAcademicSearch = computed(() => chatStore.mode === 'research' && researchAction.value === 'papers')
-const isInputBusy = computed(() => chatStore.isResearching || chatStore.isSearchingPapers)
+const features = [
+  [LibraryBig, '查找文献', '按主题和年份查找论文，查看摘要和原文链接。'],
+  [TextSearch, '解释概念', '用例子讲清研究术语，也可以结合论文追问。'],
+]
+const isAssistantWelcome = computed(() => chatStore.mode === 'chat' && !chatStore.messages.length)
+const isInputBusy = computed(() => chatStore.isResearching || chatStore.isChatting)
 const inputPlaceholder = computed(() => {
-  if (chatStore.isSearchingPapers) return '正在检索论文…'
-  if (isAcademicSearch.value) return '输入论文主题或关键词…'
   if (chatStore.mode === 'research') return chatStore.isResearching ? '研究进行中...' : '输入研究主题...'
-  return chatStore.isChatting ? '输入新消息打断当前回复...' : '输入消息...'
+  return chatStore.mode === 'chat' ? '输入论文主题或想了解的概念…' : '输入消息…'
 })
 
 function focusInput() {
@@ -47,14 +48,9 @@ watch(() => route.path, (to) => {
 })
 
 const visibleMessages = computed(() => {
-  let msgs = chatStore.messages
-  if (chatStore.mode === 'chat') {
-    msgs = msgs.filter(m => m.msg_type === 'text' || m.msg_type === 'report')
-  }
-  return [...msgs]
-    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
-    .map(msg => msg.msg_type === 'academic_results' ? { ...msg, papers: JSON.parse(msg.content) } : msg)
-    .concat(chatStore.pendingPaperMessages)
+  return chatStore.messages.map(msg => msg.msg_type === 'academic_results'
+    ? { ...msg, papers: JSON.parse(msg.content) } : msg)
+
 })
 
 watch(visibleMessages, () => scrollToBottom(), { deep: true })
@@ -65,18 +61,9 @@ onUnmounted(() => {
 
 async function sendMessage() {
   const text = inputText.value.trim()
-  if (!text || isInputBusy.value || (isAcademicSearch.value && text.length > 300)) return
+  if (!text || isInputBusy.value) return
   inputText.value = ''
-  if (isAcademicSearch.value) {
-    await chatStore.searchPapers(text)
-  } else {
-    await chatStore.sendMessage(text)
-  }
-}
-
-function selectResearchAction(action) {
-  researchAction.value = action
-  focusInput()
+  await chatStore.sendMessage(text)
 }
 
 function formatTime(isoStr) {
@@ -88,22 +75,42 @@ function formatTime(isoStr) {
 
 <template>
   <div class="flex flex-col h-full">
-    <div v-if="visibleMessages.length === 0" class="flex-1 flex flex-col items-center justify-center px-6">
+    <section v-if="isAssistantWelcome" class="assistant-welcome" aria-labelledby="assistant-welcome-title">
+      <div class="welcome-inner">
+        <header class="welcome-heading">
+          <div class="book-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+          <h2 id="assistant-welcome-title">今天想弄懂什么？</h2>
+          <p>查找相关论文，或从一个想弄懂的概念开始。</p>
+        </header>
+        <form class="welcome-composer" @submit.prevent="sendMessage">
+          <textarea ref="inputRef" v-model="inputText" maxlength="16000" rows="3"
+            aria-label="论文主题或研究问题" placeholder="输入论文主题或研究问题…"
+            :disabled="isInputBusy"
+            @keydown.enter.exact="event => { if (!event.isComposing && event.keyCode !== 229) { event.preventDefault(); sendMessage() } }" />
+          <div class="welcome-actions">
+            <button type="submit" class="welcome-send" aria-label="发送研究问题"
+              :disabled="!inputText.trim() || isInputBusy"><ArrowUp :size="20" /></button>
+          </div>
+        </form>
+        <dl class="welcome-features" aria-label="研究助手功能">
+          <div v-for="[icon, label, description] in features" :key="label">
+            <dt><component :is="icon" :size="16" aria-hidden="true" />{{ label }}</dt>
+            <dd>{{ description }}</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+    <div v-else-if="visibleMessages.length === 0" class="flex-1 flex flex-col items-center justify-center px-6">
       <template v-if="chatStore.mode === 'research'">
         <h2 class="text-2xl font-bold mb-2">{{ userStore.username }}，今天想研究些什么领域？</h2>
-        <p v-if="isAcademicSearch" class="text-base-content/50 text-center max-w-md">输入主题或关键词，我会查找最多 5 篇相关论文以供你参考</p>
-        <p v-else class="text-base-content/50 text-center max-w-md">请输入一个研究主题，我将为你规划研究任务、搜索资料并生成报告</p>
+        <p class="text-base-content/50 text-center max-w-md">请输入一个研究主题，我将为你规划研究任务、搜索资料并生成报告</p>
       </template>
       <template v-else-if="chatStore.mode === 'knowledge'">
         <h2 class="text-2xl font-bold mb-2">📁 文献库检索</h2>
-        <p class="text-base-content/50 text-center max-w-md">基于你上传的文献内容进行问答</p>
+        <p class="text-base-content/50 text-center max-w-md">总结已上传的文献，或针对原文提问。</p>
         <router-link :to="{ name: 'documents-index' }" class="btn btn-outline btn-sm btn-ghost mt-4 gap-2">
           <BookOpen class="w-4 h-4" /> 管理文献
         </router-link>
-      </template>
-      <template v-else>
-        <h2 class="text-2xl font-bold mb-2">👋 {{ userStore.username }}，有什么想聊的？</h2>
-        <p class="text-base-content/50 text-center max-w-md">直接和我对话吧！需要深度研究时可以随时切换到研究模式</p>
       </template>
     </div>
 
@@ -143,8 +150,9 @@ function formatTime(isoStr) {
                     {{ paper.authors.slice(0, 4).join('、') || '作者未收录' }}{{ paper.authors.length > 4 ? ' 等' : '' }}
                     · {{ paper.year || '年份未收录' }}
                   </p>
-                  <p class="mt-1 text-base-content/80">摘要节选：{{ paper.abstract || '暂无摘要' }}</p>
+                  <p class="mt-1 text-base-content/80">摘要节选：{{ paper.abstract?.slice(0, 300) || '暂无摘要' }}</p>
                   <p class="mt-1">推荐理由：{{ paper.recommendation || '暂未生成' }}</p>
+
                 </li>
               </ol>
             </template>
@@ -186,29 +194,58 @@ function formatTime(isoStr) {
     </div>
 
     <!-- 输入区域 -->
-    <div class="border-t border-base-200 p-4">
-      <div v-if="chatStore.mode === 'research'" class="max-w-4xl mx-auto mb-2 flex items-center justify-center gap-2" role="group" aria-label="研究操作">
-        <button type="button" class="btn btn-sm rounded-full"
-          :class="researchAction === 'report' ? 'btn-neutral' : 'btn-ghost'"
-          :aria-pressed="researchAction === 'report'" :disabled="isInputBusy" @click="selectResearchAction('report')">
-          <FileText class="w-4 h-4" /> 研究报告生成
-        </button>
-        <button type="button" class="btn btn-sm rounded-full"
-          :class="isAcademicSearch ? 'btn-neutral' : 'btn-ghost'"
-          :aria-pressed="isAcademicSearch" :disabled="isInputBusy" @click="selectResearchAction('papers')">
-          <BookOpen class="w-4 h-4" /> 学术论文检索
-        </button>
-      </div>
+    <div v-if="!isAssistantWelcome" class="border-t border-base-200 p-4">
       <div class="max-w-4xl mx-auto flex gap-2">
         <input v-model="inputText" ref="inputRef" type="text" class="input input-bordered w-full rounded-full pl-4"
-          :placeholder="inputPlaceholder" :maxlength="isAcademicSearch ? 300 : undefined"
+          :placeholder="inputPlaceholder" :maxlength="16000"
           :disabled="isInputBusy" @keydown.enter="sendMessage" />
         <button class="btn btn-neutral btn-circle shrink-0" aria-label="发送"
-          :disabled="!inputText.trim() || isInputBusy || (isAcademicSearch && inputText.length > 300)" @click="sendMessage">
-          <Loader2 v-if="chatStore.isSearchingPapers" class="w-4 h-4 animate-spin" />
+          :disabled="!inputText.trim() || isInputBusy" @click="sendMessage">
+          <Loader2 v-if="chatStore.isChatting" class="w-4 h-4 animate-spin" />
           <Send v-else class="w-4 h-4" />
         </button>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.assistant-welcome {
+  --ink: color-mix(in srgb, var(--color-base-content) 74%, #348582);
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  container-type: inline-size;
+  display: grid;
+  padding: 1.5rem;
+}
+.welcome-inner {
+  width: min(100%, 41rem);
+  margin: auto;
+}
+.welcome-heading { margin-bottom: 1.75rem; }
+.welcome-heading h2 {
+  margin: 1.35rem 0 .65rem;
+  font: 600 clamp(1.9rem, 6cqi, 3.2rem)/1.25 "Songti SC", "STSong", "SimSun", serif;
+  color: var(--ink);
+}
+.welcome-heading p { color: color-mix(in srgb, var(--color-base-content) 74%, var(--color-base-100)); line-height: 1.7; }
+.book-mark { display: flex; gap: 3px; height: 38px; align-items: flex-end; padding-left: 2px; }
+.book-mark i { position: relative; width: 10px; height: 31px; background: #498485; border-radius: 2px; }
+.book-mark i::before { content: ""; position: absolute; inset: 5px 2px auto; height: 2px; background: #edf5eb; }
+.book-mark i:nth-child(2) { background: #385d75; height: 37px; }
+.book-mark i:last-child { background: #bf945b; height: 29px; transform: rotate(-15deg); transform-origin: bottom right; margin-left: 7px; }
+.welcome-composer { border: 1px solid color-mix(in srgb, var(--ink) 30%, var(--color-base-100)); border-radius: 1.15rem; background: var(--color-base-100); box-shadow: 0 5px 18px color-mix(in srgb, var(--ink) 7%, transparent); overflow: hidden; }
+.welcome-composer:focus-within { border-color: var(--ink); }
+.welcome-composer textarea { width: 100%; display: block; padding: 1.2rem; background: transparent; resize: vertical; min-height: 6.5rem; max-height: 35vh; outline: none; font-size: 1rem; }
+.welcome-actions { display: flex; justify-content: flex-end; padding: .5rem .85rem .85rem; }
+.welcome-features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem; margin-top: 1.4rem; }
+.welcome-features dt { display: flex; align-items: center; gap: .45rem; font-size: .9rem; font-weight: 600; color: var(--ink); }
+.welcome-features dd { margin-top: .35rem; font-size: .84rem; line-height: 1.65; color: color-mix(in srgb, var(--color-base-content) 76%, var(--color-base-100)); }
+.welcome-send { display: grid; place-items: center; cursor: pointer; width: 2.45rem; height: 2.45rem; border-radius: 50%; flex-shrink: 0; color: var(--color-base-100); background: var(--ink); }
+.welcome-send:disabled { opacity: .45; cursor: default; }
+.welcome-actions button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@container (max-width: 31rem) {
+  .welcome-features { grid-template-columns: 1fr; gap: .8rem; }
+}
+</style>

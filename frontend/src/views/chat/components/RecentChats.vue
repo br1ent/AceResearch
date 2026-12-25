@@ -1,11 +1,18 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Trash2, Loader2, BookOpen, MessageCircle as ChatIcon, Pencil } from '@lucide/vue'
 import { useChatStore } from '@/stores/chat.js'
 
 const chatStore = useChatStore()
 const route = useRoute()
+const router = useRouter()
+
+watch(() => [chatStore.mode, chatStore.currentConvId], ([mode, id]) => {
+  if (route.name === 'chat-index') {
+    router.replace({ query: { ...route.query, mode, conversation: id || undefined } })
+  }
+})
 
 const loading = ref(true)
 const showDeleteModal = ref(false)
@@ -20,10 +27,15 @@ const emit = defineEmits(['selectChat'])
 
 async function loadConversations() {
   loading.value = true
+  const requestedId = Number(route.query.conversation)
+  const requestedMode = route.query.mode
   await chatStore.fetchConversations()
   loading.value = false
   // 自动选中最近一条与当前模式相同的对话，避免切换模式后被其他模式的对话抢占
   if (chatStore.conversations.length > 0 && !chatStore.currentConvId) {
+    const saved = chatStore.conversations.find(c => c.id === requestedId)
+    if (saved) return selectChat(saved)
+    if (['research', 'chat', 'knowledge'].includes(requestedMode)) chatStore.mode = requestedMode
     const match = chatStore.conversations.find(c => c.mode === chatStore.mode)
     if (match) selectChat(match)
   }
@@ -120,7 +132,7 @@ function formatTime(isoStr) {
               class="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
               :class="conv.mode === 'research' ? 'bg-info/10 text-info' : conv.mode === 'knowledge' ? 'bg-accent/10 text-accent' : 'bg-success/10 text-success'"
             >
-              {{ conv.mode === 'research' ? '研究' : conv.mode === 'knowledge' ? '文档检索' : '闲聊' }}
+              {{ conv.mode === 'research' ? '研究' : conv.mode === 'knowledge' ? '文档检索' : '研究助手' }}
             </span>
           </div>
           <p class="text-xs text-base-content/30">{{ formatTime(conv.updated_at) }}</p>

@@ -15,6 +15,8 @@ PAPER_LIMIT = 5
 
 
 class AcademicPaper(BaseModel):
+    openalex_id: str = ""
+    doi: str = ""
     title: str
     authors: list[str]
     year: int | None
@@ -27,8 +29,6 @@ def _paper_from_work(work: dict) -> AcademicPaper:
     index = work.get("abstract_inverted_index") or {}
     words = sorted((position, word) for word, positions in index.items() for position in positions)
     abstract = " ".join(word for _, word in words)
-    if len(abstract) > 600:
-        abstract = abstract[:599].strip() + "…"
 
     authors = [
         (authorship.get("author") or {}).get("display_name") or authorship.get("raw_author_name")
@@ -47,6 +47,8 @@ def _paper_from_work(work: dict) -> AcademicPaper:
                 break
 
     return AcademicPaper(
+        openalex_id=work.get("id") or "",
+        doi=work.get("doi") or "",
         title=work.get("title") or "未提供标题",
         authors=[author for author in authors if author],
         year=work.get("publication_year"),
@@ -55,13 +57,17 @@ def _paper_from_work(work: dict) -> AcademicPaper:
     )
 
 
-async def search_papers(query: str) -> list[AcademicPaper]:
+async def search_papers(query: str, start_year: int | None = None, end_year: int | None = None) -> list[AcademicPaper]:
     params = {
         "search": query,
         "filter": "type:article|conference-paper|preprint|review",
         "per_page": PAPER_LIMIT,
         "select": "id,doi,title,publication_year,authorships,abstract_inverted_index,primary_location",
     }
+    if start_year:
+        params["filter"] += f",from_publication_date:{start_year:04d}-01-01"
+    if end_year:
+        params["filter"] += f",to_publication_date:{end_year:04d}-12-31"
     settings = get_agent_settings()
     api_key = settings.OPENALEX_API_KEY
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else None

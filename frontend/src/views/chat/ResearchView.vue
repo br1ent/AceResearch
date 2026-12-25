@@ -8,7 +8,7 @@ import SearchView from './components/SearchView.vue'
 import PlanPanel from './components/PlanPanel.vue'
 import { useChatStore } from '@/stores/chat.js'
 
-const sidebarOpen = ref(true)
+const sidebarOpen = ref(!window.matchMedia('(max-width: 640px)').matches)
 const showSearch = ref(false)
 const chatStore = useChatStore()
 

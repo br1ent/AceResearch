@@ -25,11 +25,13 @@ async def send_message_stream(
 ):
     """闲聊流式输出（SSE）"""
     mode = body.mode or "chat"
+    if mode == "research":
+        raise HTTPException(status_code=400, detail="请使用报告生成入口")
     require_deepseek_key(current_user.id)
     if mode == "knowledge":
         require_dashscope_key(current_user.id)
     try:
-        system_prompt = require_prompt("knowledge" if mode == "knowledge" else "chat")
+        system_prompt = require_prompt("knowledge") if mode == "knowledge" else require_prompt("chat", "assistant")
     except PromptNotConfiguredError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -38,7 +40,7 @@ async def send_message_stream(
     # 确定/创建对话
     if body.conversation_id:
         conv = conv_service.get_by_id(body.conversation_id, current_user.id)
-        if not conv:
+        if not conv or conv.mode != mode:
             raise HTTPException(status_code=404, detail="对话不存在")
     else:
         title = body.message[:30] + ("..." if len(body.message) > 30 else "")
@@ -52,8 +54,9 @@ async def send_message_stream(
         yield f"data: {first}\n\n"
 
         # 逐 token 推送
-        async for token in chat_service.chat_stream(conv.id, body.message, mode, system_prompt=system_prompt):
-            yield f"data: {json.dumps({'type': 'token', 'content': token}, ensure_ascii=False)}\n\n"
+        async for token in chat_service.chat_stream(conv.id, body.message, mode, system_prompt=system_prompt, paper_result_id=body.paper_result_id):
+            event = token if isinstance(token, dict) else {"type": "token", "content": token}
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
         # 结束信号
         yield f"data: {json.dumps({'type': 'done'})}\n\n"
