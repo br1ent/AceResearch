@@ -115,57 +115,54 @@ async function clearField(field) {
 </script>
 
 <template>
-  <div>
-    <h2 class="text-lg font-semibold mb-1 flex items-center gap-2">
-      <KeyRound class="w-5 h-5" /> 模型 API 配置
+  <section aria-labelledby="api-settings-heading">
+    <h2 id="api-settings-heading" class="mb-2 flex items-center gap-2 text-xl font-semibold">
+      <KeyRound class="size-5 profile-accent" aria-hidden="true" /> 模型 API 配置
     </h2>
-    <p class="text-base text-warning mb-4">
-      平台使用你自己的 API Key 调用模型，未配置的功能将无法使用。Key 仅加密展示，不会明文回显。
+    <p class="mb-4 text-sm leading-relaxed text-base-content/75">
+      配置你自己的 API Key 后即可使用对应功能。已保存的 Key 在页面上仅显示部分字符。
     </p>
 
-    <div v-if="loading" class="flex justify-center py-8">
-      <Loader2 class="w-5 h-5 animate-spin text-base-content/40" />
+    <div v-if="loading" class="flex items-center gap-2 py-4 text-sm text-base-content/70" role="status">
+      <Loader2 class="size-4 animate-spin profile-accent motion-reduce:animate-none" aria-hidden="true" /> 正在读取配置
     </div>
 
-    <div v-else class="flex flex-col gap-5">
-      <div v-for="s in sections" :key="s.field" class="border border-base-200 rounded-lg p-4">
-        <div class="flex items-center justify-between mb-1">
-          <span class="font-medium text-sm">{{ s.label }}</span>
-          <div class="flex items-center gap-2">
-            <span v-if="status[s.field].configured" class="badge badge-success badge-sm gap-1">
+    <div v-else>
+      <div v-for="s in sections" :key="s.field" class="border-t profile-rule py-4">
+        <div class="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <label :for="s.field" class="text-sm font-semibold">{{ s.label }}</label>
+          <div v-if="status[s.field].configured" class="flex items-center gap-2">
+            <span class="inline-flex items-center gap-1 text-xs profile-accent">
               <CheckCircle2 class="w-3 h-3" /> 已配置
             </span>
-            <button v-if="status[s.field].configured" class="btn btn-ghost btn-xs btn-square text-error"
-              title="清除" @click="clearField(s.field)">
+            <button class="btn btn-ghost btn-xs btn-square text-error"
+              :aria-label="'清除 ' + s.label" title="清除" @click="clearField(s.field)">
               <Trash2 class="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
-        <p class="text-xs text-base-content/50 mb-2">{{ s.desc }}</p>
+        <p class="mb-2 text-sm text-base-content/70">{{ s.desc }}</p>
+        <p v-if="models[s.modelKey]" class="mb-2 wrap-anywhere text-xs text-base-content/70">
+          {{ s.modelLabel }}：{{ models[s.modelKey] }}
+        </p>
 
-        <div class="flex items-center gap-2 mb-2">
-          <span class="text-xs text-base-content/50 shrink-0">{{ s.modelLabel }}：</span>
-          <input type="text" class="input input-bordered input-xs flex-1 bg-base-200/50 text-base-content/60"
-            :value="models[s.modelKey]" readonly disabled title="模型由系统预置，暂不支持修改" />
-        </div>
-
-        <input v-model="form[s.field]" type="password" autocomplete="new-password"
-          class="input input-bordered input-sm w-full"
+        <input :id="s.field" v-model="form[s.field]" type="password" autocomplete="new-password"
+          class="input input-sm w-full profile-rule"
           :placeholder="status[s.field].configured ? `当前：${status[s.field].masked}（输入新值以替换）` : '请输入'" />
 
         <a :href="s.link" target="_blank" rel="noopener"
-          class="link link-info text-xs inline-flex items-center gap-1 mt-2">
+          class="link link-hover mt-2 inline-flex items-center gap-1 text-xs profile-accent">
           <ExternalLink class="w-3 h-3" /> {{ s.linkText }}
         </a>
       </div>
 
-      <div class="flex items-center gap-3">
-        <button class="btn btn-neutral btn-sm px-6" :disabled="saving" @click="save">
-          <Loader2 v-if="saving" class="w-4 h-4 animate-spin" />
+      <div class="flex flex-wrap items-center gap-3 border-t profile-rule pt-4">
+        <button class="btn btn-sm profile-primary px-6" :disabled="saving" @click="save">
+          <Loader2 v-if="saving" class="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
           保存配置
         </button>
-        <span v-if="message" class="text-sm" :class="messageType === 'success' ? 'text-success' : 'text-error'">{{ message }}</span>
+        <p v-if="message" role="status" class="text-sm" :class="messageType === 'success' ? 'profile-accent' : 'text-error'">{{ message }}</p>
       </div>
     </div>
-  </div>
+  </section>
 </template>

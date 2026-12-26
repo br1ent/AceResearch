@@ -3,3 +3,20 @@
   themes: light --default, dark;
 }
 @custom-variant dark (&:where(.dark, .dark *));
+
+.research-surface {
+  --research-accent: #21605a;
+  --research-ink: #183b36;
+  --research-paper: #edf5f2;
+  --research-rule: #bfd6d0;
+  --research-on-accent: #fff;
+  --research-heading-font: "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+}
+
+html[data-theme="dark"] .research-surface {
+  --research-accent: #99d7ca;
+  --research-ink: #d7eee8;
+  --research-paper: #20352f;
+  --research-rule: #476a61;
+  --research-on-accent: #183b36;
+}

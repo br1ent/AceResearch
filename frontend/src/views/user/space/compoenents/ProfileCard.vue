@@ -3,7 +3,6 @@ import { ref, reactive, computed } from 'vue'
 import {
   Mail,
   User,
-  Lock,
   Pencil,
   Check,
   X,
@@ -56,63 +55,58 @@ async function saveProfile() {
 }
 
 const fields = computed(() => [
-  { icon: User, label: '用户名', value: userStore.username, key: 'username', editable: true },
-  { icon: Mail, label: '邮箱', value: userStore.email, key: 'email', editable: true },
+  { icon: User, label: '用户名', value: userStore.username, key: 'username' },
+  { icon: Mail, label: '邮箱', value: userStore.email, key: 'email' },
 ])
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
-    <div class="flex items-center justify-between">
-      <h2 class="text-xl font-bold">个人资料</h2>
+  <section aria-labelledby="profile-details-heading" class="flex flex-col gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 id="profile-details-heading" class="text-xl font-semibold">个人资料</h2>
       <button
         v-if="!editing"
-        class="btn btn-sm btn-outline"
+        class="btn btn-sm bg-base-100 profile-rule shadow-none"
         @click="startEdit"
       >
-        <Pencil class="w-4 h-4" /> 更新资料
+        <Pencil class="size-4 profile-accent" aria-hidden="true" /> 更新资料
       </button>
     </div>
 
-    <div class="space-y-4">
+    <div>
       <div
         v-for="f in fields"
         :key="f.key"
-        class="flex items-center gap-4 py-3 border-b border-base-200 last:border-0"
+        class="flex items-center gap-3 border-b profile-rule py-3"
       >
-        <div class="w-9 h-9 rounded-lg bg-base-200 flex items-center justify-center shrink-0">
-          <component :is="f.icon" class="w-4 h-4 text-base-content/60" />
-        </div>
+        <component :is="f.icon" class="size-4 shrink-0 profile-accent" aria-hidden="true" />
 
         <div class="flex-1 min-w-0">
-          <p class="text-xs text-base-content/50">{{ f.label }}</p>
-
-          <!-- 编辑模式 + 可编辑字段 -->
-          <div v-if="editing && f.editable" class="mt-1">
+          <template v-if="editing">
+            <label :for="f.key" class="text-sm text-base-content/70">{{ f.label }}</label>
             <input
+              :id="f.key"
               v-model="form[f.key]"
-              class="input input-bordered input-sm w-full"
+              class="input input-sm mt-1 w-full profile-rule"
             />
-          </div>
-
-          <!-- 不可编辑 或 查看模式 -->
-          <p v-else class="font-medium truncate">
-            {{ f.value }}
-            <Lock v-if="!f.editable" class="w-3 h-3 inline ml-1 text-base-content/30" />
-          </p>
+          </template>
+          <template v-else>
+            <p class="text-sm text-base-content/70">{{ f.label }}</p>
+            <p class="mt-1 wrap-anywhere font-medium">{{ f.value }}</p>
+          </template>
         </div>
       </div>
     </div>
 
-    <div v-if="errorMessage" class="text-error text-sm">{{ errorMessage }}</div>
+    <p v-if="errorMessage" class="text-error text-sm" role="status">{{ errorMessage }}</p>
 
-    <div v-if="editing" class="flex gap-3 justify-between">
-      <button class="btn btn-sm btn-neutral" :disabled="saving" @click="saveProfile">
+    <div v-if="editing" class="flex flex-wrap gap-2">
+      <button class="btn btn-sm profile-primary" :disabled="saving" @click="saveProfile">
         <Check class="w-4 h-4" /> {{ saving ? '保存中...' : '保存' }}
       </button>
-      <button class="btn btn-sm btn-outline justify-end" @click="cancelEdit">
+      <button class="btn btn-sm bg-base-100 profile-rule shadow-none" @click="cancelEdit">
         <X class="w-4 h-4" /> 取消
       </button>
     </div>
-  </div>
+  </section>
 </template>

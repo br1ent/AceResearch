@@ -72,33 +72,33 @@ function cancelCrop() {
 
 <template>
   <div class="flex flex-col items-center gap-4">
-    <div
-      class="avatar cursor-pointer group relative"
+    <button
+      type="button"
+      class="group flex cursor-pointer flex-col items-center gap-3 rounded-lg px-2 py-1"
       @click="fileInput?.click()"
     >
-      <div class="w-32 rounded-full ring ring-base-300">
-        <img v-if="userStore.photo" :src="userStore.photo" alt="头像" />
-        <div v-else class="w-32 h-32 rounded-full bg-neutral text-neutral-content flex items-center justify-center">
-          <User class="w-12 h-12" />
-        </div>
-      </div>
-      <div class="absolute inset-0 flex items-center justify-center bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
-        <Upload class="w-6 h-6 text-white" />
-      </div>
-    </div>
-
-    <p class="text-sm text-base-content/50">点击头像更换</p>
+      <span class="relative block size-28 overflow-hidden rounded-full border profile-rule bg-base-100">
+        <img v-if="userStore.photo" :src="userStore.photo" alt="" class="size-full object-cover" />
+        <span v-else class="profile-accent flex h-full items-center justify-center">
+          <User class="size-11" aria-hidden="true" />
+        </span>
+        <span class="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
+          <Upload class="size-6 text-white" aria-hidden="true" />
+        </span>
+      </span>
+      <span class="text-sm font-medium profile-accent group-hover:underline">更换头像</span>
+    </button>
 
     <input ref="fileInput" type="file" accept="image/*" class="hidden" @change="onFileChange" />
 
-    <dialog ref="cropModal" class="modal">
+    <dialog ref="cropModal" class="modal" aria-label="裁剪头像">
       <div class="modal-box transition-none max-w-xs">
-        <button class="btn btn-circle btn-sm btn-ghost float-end" @click="cancelCrop">✕</button>
+        <button class="btn btn-circle btn-sm btn-ghost float-end" aria-label="关闭裁剪" @click="cancelCrop">✕</button>
 
         <div ref="croppieContainer" class="flex flex-col justify-center my-4"></div>
 
         <div class="modal-action">
-          <button class="btn btn-neutral" :disabled="uploading" @click="doCrop">
+          <button class="btn profile-primary" :disabled="uploading" @click="doCrop">
             {{ uploading ? '保存中...' : '确认裁剪' }}
           </button>
           <button class="btn btn-outline" @click="cancelCrop">取消</button>

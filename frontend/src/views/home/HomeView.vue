@@ -43,7 +43,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="home-page mx-auto w-full max-w-6xl flex-1 px-5 pb-16 sm:px-8 lg:px-12">
+  <main class="research-surface mx-auto w-full max-w-6xl flex-1 px-5 pb-16 sm:px-8 lg:px-12">
     <section class="home-hero" aria-labelledby="home-title">
       <div class="home-intro">
         <p class="home-brand">AceResearch 研思</p>
@@ -103,22 +103,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.home-page {
-  --home-accent: #21605a;
-  --home-ink: #183b36;
-  --home-paper: #edf5f2;
-  --home-rule: #bfd6d0;
-  --home-on-accent: #fff;
-}
-
-:global(html[data-theme="dark"] .home-page) {
-  --home-accent: #99d7ca;
-  --home-ink: #d7eee8;
-  --home-paper: #20352f;
-  --home-rule: #476a61;
-  --home-on-accent: #183b36;
-}
-
 .home-hero {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
@@ -129,13 +113,13 @@ onMounted(async () => {
 
 .home-brand {
   margin-bottom: 1rem;
-  color: var(--home-accent);
+  color: var(--research-accent);
   font-size: 0.92rem;
   font-weight: 700;
 }
 
 .home-intro h1 {
-  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-family: var(--research-heading-font);
   font-size: clamp(2.25rem, 5vw, 4rem);
   font-weight: 700;
   line-height: 1.2;
@@ -156,45 +140,45 @@ onMounted(async () => {
 }
 
 .home-primary {
-  border-color: var(--home-accent);
-  background: var(--home-accent);
-  color: var(--home-on-accent);
+  border-color: var(--research-accent);
+  background: var(--research-accent);
+  color: var(--research-on-accent);
 }
 
 .home-primary:hover {
-  border-color: var(--home-ink);
-  background: var(--home-ink);
+  border-color: var(--research-ink);
+  background: var(--research-ink);
 }
 
 .home-secondary {
-  border-color: var(--home-rule);
+  border-color: var(--research-rule);
   background: var(--color-base-100);
   color: var(--color-base-content);
 }
 
 .home-secondary:hover {
-  border-color: var(--home-accent);
-  background: var(--home-paper);
+  border-color: var(--research-accent);
+  background: var(--research-paper);
 }
 
 .home-primary:focus-visible,
 .home-secondary:focus-visible {
-  outline: 2px solid var(--home-accent);
+  outline: 2px solid var(--research-accent);
   outline-offset: 3px;
 }
 
 .home-example {
   margin: 0;
   padding: clamp(1.25rem, 3.5vw, 2.5rem);
-  border: 1px solid var(--home-rule);
-  border-inline-start: 4px solid var(--home-accent);
+  border: 1px solid var(--research-rule);
+  border-inline-start: 4px solid var(--research-accent);
   border-radius: 0 1rem 1rem 0;
-  background: var(--home-paper);
-  color: var(--home-ink);
+  background: var(--research-paper);
+  color: var(--research-ink);
 }
 
 .example-caption {
-  color: var(--home-accent);
+  color: var(--research-accent);
   font-size: 0.8rem;
   font-weight: 700;
 }
@@ -208,7 +192,7 @@ onMounted(async () => {
 
 .example-questions {
   padding-inline-start: 1.5rem;
-  border-top: 1px solid var(--home-rule);
+  border-top: 1px solid var(--research-rule);
   list-style: decimal;
   font-size: 0.92rem;
   line-height: 1.6;
@@ -216,16 +200,16 @@ onMounted(async () => {
 
 .example-questions li {
   padding: 0.75rem 0.25rem;
-  border-bottom: 1px solid var(--home-rule);
+  border-bottom: 1px solid var(--research-rule);
 }
 
 .example-questions li::marker {
-  color: var(--home-accent);
+  color: var(--research-accent);
   font-weight: 700;
 }
 
 .home-stats {
-  border-block: 1px solid var(--home-rule);
+  border-block: 1px solid var(--research-rule);
 }
 
 .home-stats-grid {
@@ -242,13 +226,13 @@ onMounted(async () => {
 }
 
 .home-stat + .home-stat {
-  border-inline-start: 1px solid var(--home-rule);
+  border-inline-start: 1px solid var(--research-rule);
 }
 
 .stat-icon {
   width: 1.2rem;
   height: 1.2rem;
-  color: var(--home-accent);
+  color: var(--research-accent);
 }
 
 .home-stat dt {
@@ -289,11 +273,11 @@ onMounted(async () => {
   display: flex;
   gap: 0.75rem;
   padding-top: 0.85rem;
-  border-top: 1px solid var(--home-rule);
+  border-top: 1px solid var(--research-rule);
 }
 
 .step-number {
-  color: var(--home-accent);
+  color: var(--research-accent);
   font-size: 0.82rem;
   font-weight: 700;
   line-height: 1.9;
