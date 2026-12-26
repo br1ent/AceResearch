@@ -19,7 +19,7 @@ class KnowledgeBaseSettings(BaseSettings):
     CHROMA_PERSIST_DIR: str = "chroma_data"
     CHUNK_SIZE: int = 800
     CHUNK_OVERLAP: int = 100
-    MAX_DOCUMENTS_PER_USER: int = 50
+    MAX_DOCUMENTS_PER_USER: int = 20
     MAX_FILE_SIZE_MB: int = 30
     RECALL_K: int = 10
 
