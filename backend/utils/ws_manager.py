@@ -45,7 +45,7 @@ class WsHandler:
     def __init__(self, manager: ConnectionManager):
         self.manager = manager
 
-    async def handle(self, websocket: WebSocket, conversation_id: int, token:   str  ):
+    async def handle(self, websocket: WebSocket, conversation_id: int, token: str):
         """验证 token 和对话归属后建立连接，失败则关闭"""
         payload = decode_token(token)
         if payload is None:

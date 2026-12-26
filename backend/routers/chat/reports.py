@@ -13,7 +13,7 @@ from agents.research.sources import load_report_references
 from config.database import get_db
 from config.prompts import PromptNotConfiguredError
 from models.chat import Conversation
-from models.project import Report, ReportGuide
+from models.report import Report, ReportGuide
 from models.user import User
 from utils.auth import get_current_user
 from utils.logger import logger
@@ -41,7 +41,7 @@ def list_reports(
     current_user: User = Depends(get_current_user),
 ):
     """获取用户的所有报告"""
-    from models.plaza import ReportShare
+    from models.report_plaza import ReportShare
     reports = (
         db.query(Report)
         .join(Conversation, Report.conversation_id == Conversation.id)
@@ -78,7 +78,7 @@ def delete_report(
 ):
     """删除报告"""
     report = _get_owned_report(db, report_id, current_user.id)
-    from models.plaza import ReportLike, ReportShare
+    from models.report_plaza import ReportLike, ReportShare
     share = db.query(ReportShare).filter(ReportShare.report_id == report.id).first()
     if share:
         db.query(ReportLike).filter(ReportLike.share_id == share.id).delete()

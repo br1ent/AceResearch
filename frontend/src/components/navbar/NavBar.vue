@@ -38,7 +38,8 @@ function goPlaza() {
 </script>
 
 <template>
-  <div class="navbar bg-base-100/80 backdrop-blur border-b border-base-200 sticky top-0 z-50">
+  <div class="navbar bg-base-100/80 backdrop-blur border-b border-base-200 sticky top-0 z-50"
+    :class="{ 'home-navbar': route.name === 'home-index' }">
     <!-- 左侧 -->
     <div class="navbar-start">
       <router-link :to="{ name: 'home-index' }" class="flex items-center gap-2 ml-5 btn btn-sm btn-ghost">
@@ -63,3 +64,35 @@ function goPlaza() {
     </div>
   </div>
 </template>
+
+<style scoped>
+@media (max-width: 48rem) {
+  .home-navbar {
+    flex-wrap: wrap;
+  }
+
+  .home-navbar .navbar-start {
+    flex: 1 1 auto;
+    width: auto;
+  }
+
+  .home-navbar .navbar-start a {
+    margin-inline-start: 0;
+  }
+
+  .home-navbar .navbar-end {
+    flex: 0 0 auto;
+    width: auto;
+  }
+
+  .home-navbar .navbar-center {
+    order: 1;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .home-navbar .navbar-center .btn {
+    padding-inline: clamp(0.25rem, 1.7vw, 0.75rem);
+  }
+}
+</style>

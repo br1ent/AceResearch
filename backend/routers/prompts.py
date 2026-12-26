@@ -43,7 +43,8 @@ def update_prompt(
         raise HTTPException(status_code=404, detail="提示词不存在")
     prompt.content = body.content
     db.commit()
-    return {"success": True, "message": "提示词已更新"}
+    return {"success": True,
+            "message": "提示词已更新"}
 
 
 @router.get("/{prompt_id}")
@@ -56,4 +57,10 @@ def get_prompt(
     prompt = db.query(AgentPrompt).filter(AgentPrompt.id == prompt_id).first()
     if not prompt:
         raise HTTPException(status_code=404, detail="提示词不存在")
-    return {"success": True, "data": {"id": prompt.id, "mode": prompt.mode, "stage": prompt.stage, "content": prompt.content, "description": prompt.description}}
+    return {"success": True,
+            "data": {"id": prompt.id,
+                     "mode": prompt.mode,
+                     "stage": prompt.stage,
+                     "content": prompt.content,
+                     "description": prompt.description}
+            }

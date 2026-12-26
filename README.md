@@ -5,14 +5,13 @@
 [![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)](https://www.python.org/)
 [![Vue](https://img.shields.io/badge/Vue-3.x-green.svg)](https://vuejs.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688.svg)](https://fastapi.tiangolo.com/)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-AceResearch 是一个基于大语言模型的智能研究平台，通过多个 AI Agent 协作自动完成从规划、搜索到撰写报告的全流程深度研究。同时支持智能对话、联网搜索、个人文献库 RAG 问答等多种交互模式。
+AceResearch（研思）提供三个研究入口。研究助手用于查找论文和解释概念，研究模式根据用户确认的提纲生成带参考来源的报告，文献库检索用于总结已上传的 PDF 和基于原文问答。
 
 ## 核心特性
 
 - **多 Agent 协作** — Planner、Researcher、Analyst、Writer、Reviewer 五个 Agent 自动完成深度研究
-- **研究流水线** — 主题规划 → 并行搜索 → 综合分析 → 报告撰写 → 质量审查（最多 2 次重写），全流程自动化
+- **研究流水线** — 主题规划 → 用户确认或调整提纲 → 并行搜索 → 综合分析 → 报告撰写 → 质量审查（最多重写 1 次）
 - **并发与可靠性** — Researcher 基于 asyncio.gather 并行检索，Semaphore 限流 + 单路超时降级 + 来源不足显式失败
 - **RAG 文献库** — 上传 PDF 文献，切片 + 向量检索 + 重排序，精准文献问答
 - **流式对话** — SSE 实时推送，用户即时看到 AI 回复内容
@@ -27,7 +26,7 @@ AceResearch 是一个基于大语言模型的智能研究平台，通过多个 A
 ### 前置条件
 
 - Python 3.11+
-- Node.js 18+
+- Node.js 22.18.0 至 22.x，或 24.12.0 及以上（与前端 package.json 一致）
 - MySQL 8.0+
 - Redis 7+
 - Tavily API Key（供网页检索使用，平台全局配置）
@@ -59,8 +58,11 @@ pip install -r ../requirements.txt
 
 ```bash
 cd frontend
-npm install
+npm ci
+npm run build
 ```
+
+首次启动后端前请先完成前端构建。后端启动时会挂载构建生成的 `frontend/dist/assets/`。
 
 ### 配置环境变量
 
@@ -82,9 +84,6 @@ REFRESH_TOKEN_EXPIRE_DAYS=7
 # Redis
 REDIS_URL=redis://localhost:6379/0
 
-# DeepSeek（可选，仅作全局兜底；实际调用使用用户自己配置的 Key）
-DEEPSEEK_API_KEY=your-deepseek-api-key
-
 # Tavily（联网搜索）
 TAVILY_API_KEY=your-tavily-api-key
 
@@ -92,15 +91,9 @@ TAVILY_API_KEY=your-tavily-api-key
 OPENALEX_BASE_URL=https://api.openalex.org
 OPENALEX_API_KEY=
 
-# 嵌入 + 重排序（可选，仅作全局兜底；实际调用使用用户自己配置的百炼 Key / Workspace ID）
-EMBEDDING_API_KEY=sk-ws-xxx
-RERANK_WORKSPACE_ID=llm-xxx
+# 文献库重排序
 RERANK_MODEL=qwen3-rerank
 RERANK_TOP_N=3
-
-# 和风天气（可选）
-QWEATHER_API_HOST=p86apyurp3.re.qweatherapi.com
-QWEATHER_API_KEY=your-qweather-key
 ```
 
 ### 创建数据库
@@ -118,7 +111,9 @@ cd backend
 uvicorn main:app --reload --port 8000
 ```
 
-**前端**（开发模式）：
+首次部署时，待后端建表完成，在 MySQL 客户端中向空的 `agent_prompts` 表导入仓库根目录的 [agent_prompts.sql](agent_prompts.sql)。脚本中的库名为 `smart_research`，使用其他库名时请先调整。已有部署请按模式和阶段核对提示词，保留本地定制内容。
+
+**前端**（另开终端，从仓库根目录运行）：
 
 ```bash
 cd frontend
@@ -139,7 +134,7 @@ cd frontend && npm run build
 
 | 功能 | 说明 |
 |------|------|
-| **研究助手模式** | DeepSeek + OpenAlex 论文检索与概念问答 |
+| **研究助手模式** | OpenAlex 论文检索、按编号追问、概念解释 |
 | **研究模式** | 五 Agent 协作，主题规划 → 搜索 → 分析 → 撰写 → 审查 |
 | **文献库 RAG** | PDF 文献上传，切片 + 向量召回(10) + 重排序(3) |
 | **报告广场** | 发布报告到广场，点赞/搜索/排序（登录可用） |
@@ -152,24 +147,13 @@ cd frontend && npm run build
 
 ## 系统架构
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                   前端 (Vue 3 + Vite)                │
-│       Tailwind CSS 4 + DaisyUI 5 + Pinia            │
-├─────────────────────────────────────────────────────────┤
-│              SSE / WebSocket / REST                 │
-├─────────────────────────────────────────────────────────┤
-│                  后端 (FastAPI)                      │
-├────────────┬───────────────────┬────────────────────────┤
-│  研究助手模式   │    研究模式       │     文献库 RAG         │
-│ ChatGraph  │ Planning + Exec │  ChatGraph (KB Tools)│
-│ + ReAct    │   Workflow      │  + 切片 + 重排序    │
-├────────────┴────────────────────┴───────────────────────┤
-│               LangGraph (Agent 编排)                 │
-├──────────────────────┬──────────────────────────────────┤
-│   MySQL (ORM)      │ ChromaDB (向量) │ Redis (缓存)   │
-└──────────────────────┴─────────────────┴────────────────┘
-```
+Vue 前端通过 REST 管理文献、会话和报告，通过 SSE 接收聊天回答，通过 WebSocket 接收报告方案和执行进度。
+
+| 入口 | 后端处理 | 持久化 |
+|------|----------|--------|
+| 研究助手 | ChatGraph 组装上下文，按需调用论文和网页检索工具 | MySQL 保存消息、论文列表和研究偏好 |
+| 研究模式 | 规划、检索、分析、写作与审查 | MySQL 保存报告、参考来源、审查记录和导读 |
+| 文献库检索 | 检索 PDF 片段，重排序并根据原文回答 | ChromaDB 保存向量，MySQL 保存文献记录、消息和阅读偏好 |
 
 ## 技术栈
 
@@ -183,10 +167,16 @@ cd frontend && npm run build
 | **重排序** | 阿里云百炼 qwen3-rerank (DashScope 标准 API) |
 | **数据库** | MySQL + SQLAlchemy 2.0 |
 | **缓存** | Redis (Token 白名单 / User 缓存) |
-| **搜索引擎** | Tavily Search API |
+| **搜索引擎** | Tavily（网页）和 OpenAlex（论文） |
 | **前端** | Vue 3 + Vite + Pinia + Tailwind CSS 4 + DaisyUI 5 |
-| **认证** | JWT + BCrypt + Redis 黑名单 |
+| **认证** | JWT + BCrypt + Redis 白名单 |
 | **日志** | loguru（结构化 JSON + 关联 ID + 每日滚动） |
+
+## 研究助手与记忆
+
+按主题或年份查论文时，每次返回一组最多 5 篇的结果，每篇展示标题、作者、发表年份、摘要节选和推荐理由。打开历史对话后，仍可按编号追问，例如“第二篇里的召回率是什么意思？”。需要总结文献时，请在文献库检索中上传 PDF 并提问。
+
+论文编号来自当前会话保存的结果。跨会话偏好由研究助手和文献库共用的单节点记忆提取图处理。每个会话累计 5 条用户发言时，后台使用最近 5 条发言和已有摘要提取偏好，此后每 5 条触发一次。图根据当前模式读取和更新用户字段：研究助手使用 `users.memory`，文献库使用 `users.kb_memory`。
 
 ## 文献库 RAG
 
@@ -206,21 +196,29 @@ cd frontend && npm run build
 用户提问
   → Embedding 向量召回 10 条候选
   → qwen3-rerank 重排序 → 返回 Top-3
-  → 返回格式化文本
+  → 返回带文献标题的片段，供模型回答
 ```
+
+重排序不可用时，服务按向量召回顺序返回候选片段。
 
 ### 对话策略
 
 文献库模式每轮**独立检索**，不拼接历史消息到上下文，避免 LLM 依赖上一轮的检索结果而跳过搜索。
 
-### 评测
+## 回归测试与评测
+
+从仓库根目录进入后端目录，运行论文检索、连续追问和记忆隔离的回归测试。用例使用 SQLite 和模拟模型。
 
 ```bash
-# RAG 检索准确率（41 条查询，Recall@3 / MRR）
-cd backend && python -m backend.tests.ace_eval_rag
+cd backend
+python -m unittest discover -s tests -p "test_*.py" -v
+```
 
-# 报告重写率评测（5 篇）
-cd backend && python -m backend.tests.ace_eval_rewrite
+以下评测也在 `backend/` 下运行。RAG 评测使用 `RAG_EVAL_USER_ID` 指定的用户（默认 8），需要其文献库已收录对应测试材料，并配置百炼服务，报告评测需要运行中的后端、Redis 和已配置 DeepSeek Key 的评测账号。
+
+```bash
+python tests/ace_eval_rag.py
+python tests/ace_eval_rewrite.py
 ```
 
 ## 报告广场
@@ -238,15 +236,7 @@ cd backend && python -m backend.tests.ace_eval_rewrite
 
 ## 研究模式流程
 
-研究模式直接生成报告。研究助手支持查论文和解释概念。文献总结在文献库检索中使用。OpenAlex 按年份检索，每次返回最多 5 篇，结果保存在当前会话。按论文编号追问时，助手使用已保存的摘要和对话记录。
-
-### 报告导读
-
-用户可在「我的报告」中为已完成的报告生成导读。同一次模型调用生成研究方向，并根据报告正文判断是否适用学习路线。结果保存到 `report_guides`，再次打开报告时直接读取。
-
-在 `agent_prompts` 表配置 `mode=guide`、`stage=system`，将 Guide 的系统提示词填入 `content` 字段。已按旧方式配置的部署可把原 Guide 记录的 `mode` 和 `stage` 改为这两个值。
-
-Agent 系统提示词统一从数据库读取。研究助手使用 `chat/assistant`，记忆提取使用 `memory/extract`，文献库问答使用 `knowledge/system`。研究报告各节点使用 `research` 下的对应阶段。缺少必需的提示词时，相关请求会提示配置缺失。缺少 `research/summarizer` 时，报告完成后展示简短的完成通知。
+在研究模式输入主题后，先检查或修改提纲。确认后，系统开始检索资料、撰写和审查报告。
 
 生成报告时，Researcher 同时检索 Tavily 网页和 OpenAlex 论文。任一路不可用时，只要合并后的来源数量达到要求即可继续生成。检索内容用于分析和写作，报告只保存参考文献的编号、标题和链接。点击正文引用可查看文献标题并打开原文，底部「参考文献」列表直接链接至原文。
 
@@ -262,16 +252,37 @@ Agent 系统提示词统一从数据库读取。研究助手使用 `chat/assista
   → 报告保存到"我的报告"
 ```
 
-## 性能基线（第 0 步）
+### 报告导读
 
-> 先量基线，再谈优化。数据由 `backend/benchmarks/` 脚本生成，可复现。
+在「我的报告」中打开已完成的报告，可生成后续研究方向。模型根据报告内容判断是否需要附上学习路线。生成的导读保存到 `report_guides`，之后随报告详情一起返回。
+
+## 提示词配置
+
+系统通过 `mode` 和 `stage` 从 MySQL 的 `agent_prompts` 表读取提示词。初始内容见 [agent_prompts.sql](agent_prompts.sql)。
+
+| 用途 | mode | stage |
+|------|------|-------|
+| 研究助手问答 | `chat` | `assistant` |
+| 文献库问答 | `knowledge` | `system` |
+| 两个模式共用的记忆提取 | `memory` | `extract` |
+| 报告规划、分析、撰写与审查 | `research` | `planner`、`analyst`、`writer`、`reviewer` |
+| 报告完成通知摘要 | `research` | `summarizer` |
+| 论文卡片推荐理由 | `research` | `academic_recommendation` |
+| 报告导读 | `guide` | `system` |
+
+研究助手和文献库的系统提示词缺失时，对话接口返回配置错误。缺少记忆提取提示词时跳过该次更新。缺少推荐理由提示词时仍可展示论文资料。
+
+## 性能基线
+
+下表引用仓库保存的历史测量结果：[报告流程](backend/benchmarks/baseline.json) 和 [检索并发](backend/benchmarks/concurrency.json)。重新运行会调用外部服务，并默认写入同名结果文件。
 
 ```bash
 # 研究流水线（端到端 / 每节点时延 / token / 打回率），建议 --runs 20 取正式基线
-cd backend && python -m backend.benchmarks.run_baseline --runs 20
+cd backend
+python -m benchmarks.run_baseline --runs 20
 
 # 检索并发（串行 vs 并行加速比）
-cd backend && python -m backend.benchmarks.run_concurrency
+python -m benchmarks.run_concurrency
 ```
 
 > 下表为 3 篇冒烟结果（`--runs 3`，P50/P95 因样本少会偏近）。正式基线请用 20 篇。
@@ -322,6 +333,7 @@ AceResearch/
 │   ├── agents/
 │   │   ├── chat/                 # 研究助手/文献库 Agent (ChatGraph + ReAct)
 │   │   ├── research/             # 研究 Agent (Planner/Researcher/Analyst/Writer/Reviewer)
+│   │   ├── guide/                # 报告导读
 │   │   └── memory/               # 记忆提取 Agent
 │   ├── services/
 │   │   ├── chat/                 # 对话服务 (SSE 流式)
@@ -334,7 +346,7 @@ AceResearch/
 │   ├── config/                   # 配置 (settings / agents / prompts / knowledge_base)
 │   ├── utils/                    # 工具 (auth / user_llm / logger / telemetry / ws_manager / redis)
 │   ├── benchmarks/               # 基准评测脚本 (baseline / concurrency)
-│   └── tests/                    # 评测脚本 (检索评估 / 报告重写率)
+│   └── tests/                    # 回归测试与评测（对话 / 记忆 / 检索 / 报告）
 ├── frontend/
 │   └── src/
 │       ├── views/                # 页面 (聊天 / 文献库 / 报告 / 用户)
@@ -354,7 +366,7 @@ AceResearch/
 |------|------|------|
 | POST | `/api/user/register` | 注册 |
 | POST | `/api/user/login` | 登录，签发 JWT 并写入 Redis 白名单 |
-| POST | `/api/user/logout` | 注销，删除 Redis 中所有 Token |
+| POST | `/api/user/logout` | 注销并撤销当前用户的 Token |
 | POST | `/api/user/refresh` | 刷新 Access Token |
 | POST | `/api/user/reset-password` | 重置密码 |
 | GET  | `/api/user/me` | 获取当前用户信息 |
@@ -369,12 +381,22 @@ AceResearch/
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET    | `/api/chat/conversations` | 对话列表 |
+| POST   | `/api/chat/conversations` | 新建对话 |
+| GET    | `/api/chat/conversations/search` | 按标题搜索对话 |
 | POST   | `/api/chat/conversations/{id}/title` | 重命名对话 |
 | DELETE | `/api/chat/conversations/{id}` | 删除对话 |
 | GET    | `/api/chat/conversations/{id}/messages` | 消息历史 |
 | GET    | `/api/chat/conversations/{id}/report` | 获取研究报告 |
 | POST   | `/api/chat/send` | 发起研究（WebSocket 进度） |
 | POST   | `/api/chat/send/stream` | 研究助手/文献库流式输出（SSE） |
+
+### 提示词
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/prompts` | 列出提示词及内容 |
+| GET | `/api/prompts/{id}` | 获取指定提示词（需登录） |
+| PUT | `/api/prompts/{id}` | 更新共享提示词的 content 字段（需登录） |
 
 ### 研究
 
@@ -396,9 +418,10 @@ AceResearch/
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET    | `/api/reports/` | 报告列表（含发布状态） |
+| GET    | `/api/reports` | 报告列表（含发布状态） |
 | GET    | `/api/reports/{id}` | 报告详情 |
 | DELETE | `/api/reports/{id}` | 删除报告 |
+| POST | `/api/reports/{id}/guide` | 生成报告导读 |
 
 ### 报告广场
 
@@ -430,13 +453,14 @@ AceResearch/
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Token 过期（分钟） | `30` | 否 |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh Token 过期（天） | `7` | 否 |
 | `REDIS_URL` | Redis 连接地址 | `redis://localhost:6379/0` | 是 |
-| `DEEPSEEK_API_KEY` | DeepSeek API Key（全局兜底，实际由用户配置） | - | 否 |
 | `DEEPSEEK_BASE_URL` | DeepSeek API 地址 | `https://api.deepseek.com/v1` | 否 |
 | `DEEPSEEK_MODEL` | 模型名 | `deepseek-v4-flash` | 否 |
 | `DEEPSEEK_MAX_TOKENS` | 最大输出 Token | `8192` | 否 |
+| `OPENALEX_BASE_URL` | 论文检索服务地址 | `https://api.openalex.org` | 否 |
+| `OPENALEX_API_KEY` | OpenAlex 服务凭据 | 空 | 按服务配置 |
 | `TAVILY_API_KEY` | Tavily 搜索 Key | - | 网页检索需要 |
-| `EMBEDDING_API_KEY` | 百炼 API Key（全局兜底，实际由用户配置） | - | 否 |
-| `RERANK_WORKSPACE_ID` | 百炼 Workspace ID（全局兜底，实际由用户配置） | - | 否 |
+| `EMBEDDING_API_KEY` | RAG 评测用百炼 Key；应用侧使用用户配置 | - | 否 |
+| `RERANK_WORKSPACE_ID` | RAG 评测用 Workspace ID；应用侧使用用户配置 | - | 否 |
 | `RERANK_MODEL` | 重排序模型 | `qwen3-rerank` | 否 |
 | `RERANK_TOP_N` | 重排序返回条数 | `3` | 否 |
 | `CHUNK_SIZE` | 分块大小（字符） | `800` | 否 |
@@ -444,8 +468,6 @@ AceResearch/
 | `RECALL_K` | 向量召回条数 | `10` | 否 |
 | `MAX_DOCUMENTS_PER_USER` | 每用户文献上限 | `50` | 否 |
 | `MAX_FILE_SIZE_MB` | 上传文件上限（MB） | `30` | 否 |
-| `QWEATHER_API_HOST` | 和风天气 Host | - | 否 |
-| `QWEATHER_API_KEY` | 和风天气 Key | - | 否 |
 
 ## 数据模型
 
@@ -456,13 +478,13 @@ AceResearch/
 | `users` | 用户 | id, username, email, password_hash, photo, memory, kb_memory, deepseek_api_key, dashscope_api_key, dashscope_workspace_id |
 | `conversations` | 对话 | id, user_id, title, mode (chat/research/knowledge) |
 | `messages` | 消息 | id, conversation_id, role, content, msg_type |
+| `report_guides` | 报告导读 | report_id, result |
 | `reports` | 报告 | id, conversation_id, title, content, status, reviewer_rewrite_count |
 | `report_shares` | 广场发布 | id, report_id, publisher_id, title, like_count |
 | `report_likes` | 广场点赞 | id, share_id, user_id（联合唯一） |
 | `knowledge_documents` | 文献 | id, user_id, title, file_type, chunk_count, status |
 | `agent_prompts` | 提示词 | id, mode, stage, content |
 
-> users 表的 API Key 相关字段由后端启动时幂等迁移自动添加，无需手动执行 SQL。
 
 ### ChromaDB
 

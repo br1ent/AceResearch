@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from agents.research.graph import PlanningWorkflow, ExecutionWorkflow
 from agents.research.sources import report_reference
 from config.database import SessionLocal
-from models.project import Report
+from models.report import Report
 from utils.ws_manager import manager
 from utils.logger import logger
 

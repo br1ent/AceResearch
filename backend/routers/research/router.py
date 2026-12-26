@@ -32,7 +32,7 @@ async def send_message(
         if not conv or conv.mode != "research":
             raise HTTPException(status_code=404, detail="对话不存在")
         # 如果当前对话已有研究记录，新建对话隔离话题
-        from models.project import Report
+        from models.report import Report
         has_report = db.query(Report).filter(
             Report.conversation_id == conv.id,
             Report.status.in_(["completed", "generating", "awaiting_confirm"]),

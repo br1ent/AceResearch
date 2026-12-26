@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 from agents.research.sources import load_report_references
 from config.database import get_db
 from models.chat import Conversation
-from models.plaza import ReportLike, ReportShare
-from models.project import Report
+from models.report_plaza import ReportLike, ReportShare
+from models.report import Report
 from models.user import User
 from utils.auth import get_current_user
 
@@ -39,7 +39,7 @@ def get_today_stats(db: Session = Depends(get_db)):
     """今日统计（公开）：今日发布报告数量、今日研究次数"""
     from datetime import datetime
 
-    from models.project import Report
+    from models.report import Report
 
     today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
     published = db.query(ReportShare).filter(ReportShare.create_at >= today_start).count()
